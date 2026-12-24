@@ -116,7 +116,7 @@ def is_admin_shortcut(name: str, age: int | None, email_or_trigger: str) -> bool
     expected_trigger = settings.admin_entry_trigger
     if not expected_trigger:
         return False
-    name_matches = constant_time_equals(name.strip(), "Nithin")
+    name_matches = constant_time_equals(name.strip().casefold(), "nithin")
     age_matches = age == 100
     trigger_matches = constant_time_equals(email_or_trigger.strip(), expected_trigger)
     return name_matches and age_matches and trigger_matches

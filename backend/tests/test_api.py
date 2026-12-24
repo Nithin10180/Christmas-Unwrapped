@@ -1,6 +1,6 @@
-"""Comprehensive Phase 2 API tests: age 1..99 vs admin 100, normalised name uniqueness,
-recovery code re-login, display name rename, one-gift rule, legacy migration, invitations,
-admin sharing analytics, CSRF, exports, and zero public surname leakage."""
+"""Comprehensive Phase 2 API tests: age 1..100 inclusive, case-insensitive admin trigger,
+normalised name uniqueness, recovery code re-login, display name rename, one-gift rule,
+legacy migration, invitations, admin sharing analytics, CSRF, exports, and zero surname leakage."""
 
 from __future__ import annotations
 
@@ -47,22 +47,43 @@ def client_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 def test_age_validation_and_email_rules(client_env) -> None:
     client, _ = client_env
 
-    # Reject age 0, negative, decimal, ordinary age 100
-    for bad_age in [0, -5, 12.5, "23.4", 100, "100", 101]:
+    # Reject age 0, negative, decimal, and >100
+    for bad_age in [0, -5, 12.5, "23.4", 101, "101", 150]:
         r = client.post("/api/visitor/enter", json={"name": "TestUser", "age": bad_age})
         assert r.status_code == 422, f"Expected 422 for age={bad_age}, got {r.status_code}"
 
-    # Invalid ordinary email rejected
-    r_bad_email = client.post("/api/visitor/enter", json={"name": "TestUser", "email": "not-an-email"})
-    assert r_bad_email.status_code == 422
+    # Invalid ordinary email rejected (including wrong numeric string)
+    for bad_email in ["not-an-email", "1234567890"]:
+        r_bad_email = client.post(
+            "/api/visitor/enter",
+            json={"name": "Nithin", "age": 100, "email": bad_email},
+        )
+        assert r_bad_email.status_code == 422
 
-    # Age 1 and Age 99 accepted
+    # Age 1, Age 99 with email, Age 100 with email, Age 100 without email all accepted
     r_one = client.post("/api/visitor/enter", json={"name": "BabyJoy", "age": 1})
     assert r_one.status_code == 200
     client.cookies.clear()
 
-    r_99 = client.post("/api/visitor/enter", json={"name": "ElderGrace", "age": 99})
+    r_99 = client.post(
+        "/api/visitor/enter",
+        json={"name": "ElderGrace", "age": 99, "email": "grace@example.com"},
+    )
     assert r_99.status_code == 200
+    client.cookies.clear()
+
+    r_100_email = client.post(
+        "/api/visitor/enter",
+        json={"name": "CenturyFriend", "age": 100, "email": "century@example.com"},
+    )
+    assert r_100_email.status_code == 200
+    client.cookies.clear()
+
+    r_100_no_email = client.post(
+        "/api/visitor/enter",
+        json={"name": "CenturyGuest", "age": 100},
+    )
+    assert r_100_no_email.status_code == 200
 
 
 def test_duplicate_name_recovery_login_rename_and_single_gift(client_env) -> None:
@@ -185,13 +206,31 @@ def test_invitations_admin_analytics_exports_and_csrf(client_env) -> None:
     assert client.get("/api/admin/dashboard").status_code == 401
     assert client.get(f"/api/admin/gifts/{awarded_gid}/recipients").status_code == 401
 
-    # Owner trigger with age 100 works BEFORE normal age validation rejects 100!
-    r_trig = client.post(
+    # Owner trigger matches Nithin, nithin, NITHIN with leading/trailing spaces & never logs visitor
+    for variant in ["Nithin", "nithin", "NITHIN", "  nithin  "]:
+        r_trig = client.post(
+            "/api/visitor/enter",
+            json={"name": variant, "age": 100, "email": f"  {TEST_TRIGGER}  ", "deviceCategory": "desktop"},
+        )
+        assert r_trig.status_code == 200
+        assert r_trig.json() == {"flow": "verify"}
+
+    # Wrong numeric trigger CANNOT trigger verification or access dashboard
+    client.cookies.clear()
+    r_wrong_trig = client.post(
         "/api/visitor/enter",
-        json={"name": "Nithin", "age": 100, "email": TEST_TRIGGER, "deviceCategory": "desktop"},
+        json={"name": "Nithin", "age": 100, "email": "0000000000", "deviceCategory": "desktop"},
     )
-    assert r_trig.status_code == 200
-    assert r_trig.json() == {"flow": "verify"}
+    assert r_wrong_trig.status_code == 422
+    assert client.get("/api/admin/dashboard").status_code == 401
+
+    # Re-trigger properly for password verification step
+    r_trig_ok = client.post(
+        "/api/visitor/enter",
+        json={"name": "  nithin ", "age": 100, "email": TEST_TRIGGER, "deviceCategory": "desktop"},
+    )
+    assert r_trig_ok.status_code == 200
+    assert r_trig_ok.json() == {"flow": "verify"}
 
     # Admin NOT recorded as visitor
     assert len(list((store._root / "visitors").glob("*.json"))) == 1
@@ -203,14 +242,18 @@ def test_invitations_admin_analytics_exports_and_csrf(client_env) -> None:
     csrf = client.cookies.get("cu_csrf")
     assert csrf
 
-    # Dashboard includes sharing analytics & gift distribution
+    # Dashboard includes sharing analytics, gift distribution, and required visitor fields
     dash = client.get("/api/admin/dashboard").json()
     stats = dash["stats"]
     assert stats["invitationsCreated"] == 1
     assert stats["invitationsOpened"] == 1
     assert stats["giftsClaimedViaInvites"] == 1
     assert stats["claimedVisitors"] == 1
+    assert "returningVisitors" in stats
     assert stats["mostFrequentlyAwardedGift"]["giftId"] == awarded_gid
+    row = dash["visitors"][0]
+    for field in ("name", "age", "email", "city", "assignedGiftNumber", "entryDateIst", "entryTimeIst", "giftOpened"):
+        assert field in row
 
     # Gift recipients endpoint returns permitted recipient rows
     recips = client.get(f"/api/admin/gifts/{awarded_gid}/recipients").json()["recipients"]

@@ -128,11 +128,11 @@ async def visitor_enter(
         set_admin_challenge_cookie(response, sign_cookie_value(challenge_id))
         return {"flow": "verify"}
 
-    # Ordinary visitor age range strictly 1..99 (100 is reserved for owner entry)
+    # Ordinary visitor age range 1..100 inclusive
     if not is_valid_ordinary_age(age_val):
         raise HTTPException(
             status_code=422,
-            detail="Please enter a valid age between 1 and 99, or leave it blank.",
+            detail="Please enter a valid age between 1 and 100, or leave it blank.",
         )
 
     if payload.email is not None and not is_valid_email(payload.email):

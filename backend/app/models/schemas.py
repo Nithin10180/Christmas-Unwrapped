@@ -28,11 +28,11 @@ def _parse_age_token(v: object) -> int | None:
         if not stripped:
             return None
         if not stripped.isdigit():
-            raise ValueError("Please enter a valid whole number for age (1–99).")
+            raise ValueError("Please enter a valid whole number for age (1–100).")
         return int(stripped)
     if isinstance(v, int):
         return v
-    raise ValueError("Please enter a valid whole number for age (1–99).")
+    raise ValueError("Please enter a valid whole number for age (1–100).")
 
 
 class VisitorEnterRequest(BaseModel):
@@ -55,11 +55,10 @@ class VisitorEnterRequest(BaseModel):
     @field_validator("age", mode="before")
     @classmethod
     def parse_optional_age(cls, v: object) -> int | None:
-        # Note: range 1..99 for ordinary visitors is enforced in the route
-        # AFTER checking the private owner entry combination (which reserves 100).
+        # Allow whole numbers 1..100 inclusive; reject 0, negatives, decimals, and >100.
         parsed = _parse_age_token(v)
-        if parsed is not None and (parsed < 1 or parsed > 120):
-            raise ValueError("Please enter a valid age between 1 and 99.")
+        if parsed is not None and (parsed < 1 or parsed > 100):
+            raise ValueError("Please enter a valid age between 1 and 100.")
         return parsed
 
     @field_validator("email", mode="before")
@@ -98,7 +97,7 @@ def is_valid_email(value: str) -> bool:
 
 
 def is_valid_ordinary_age(age: int | None) -> bool:
-    return age is None or (1 <= age <= 99)
+    return age is None or (1 <= age <= 100)
 
 
 class VisitorLoginRequest(BaseModel):

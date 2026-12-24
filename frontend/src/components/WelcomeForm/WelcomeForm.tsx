@@ -122,9 +122,8 @@ export function WelcomeForm({
         return;
       }
       const numAge = parseInt(trimmedAge, 10);
-      // Ordinary visitor range strictly 1..99 (server checks private entry shortcut before rejecting 100)
-      if (numAge < 1 || (numAge > 99 && !(numAge === 100 && isNumericEmailCandidate))) {
-        setError('Please enter an age between 1 and 99.');
+      if (numAge < 1 || numAge > 100) {
+        setError('Please enter an age between 1 and 100.');
         return;
       }
     }
