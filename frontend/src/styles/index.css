@@ -1,0 +1,312 @@
+@import "tailwindcss";
+
+:root {
+  --midnight-navy: #07152e;
+  --winter-blue: #102d52;
+  --christmas-red: #c62838;
+  --deep-christmas-red: #941d2e;
+  --pine-green: #124b38;
+  --emerald-green: #1d754e;
+  --champagne-gold: #f4d58d;
+  --warm-white: #fff8eb;
+  --snow-white: #f4faff;
+  --ice-blue: #c9e9ff;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    min-height: 100dvh;
+    background-color: var(--midnight-navy);
+    color: var(--warm-white);
+    font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+  }
+
+  button,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+}
+
+.font-festive {
+  font-family: 'Berkshire Swash', 'Playfair Display', Georgia, serif;
+}
+
+.font-editorial {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-handwritten {
+  font-family: 'Great Vibes', 'Playfair Display', cursive;
+}
+
+.title-christmas-glow {
+  text-shadow:
+    0 2px 10px rgba(7, 21, 46, 0.72),
+    0 0 22px rgba(244, 213, 141, 0.32),
+    0 0 44px rgba(244, 213, 141, 0.14);
+}
+
+/* Ivory letter paper texture */
+.ivory-paper {
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(255, 255, 255, 0.92), transparent 55%),
+    radial-gradient(ellipse at 85% 90%, rgba(236, 218, 184, 0.48), transparent 58%),
+    linear-gradient(168deg, #fffdf8 0%, #fbf3e3 52%, #f4e6cc 100%);
+  box-shadow:
+    0 26px 70px rgba(2, 8, 22, 0.62),
+    0 6px 20px rgba(7, 21, 46, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 36px rgba(196, 158, 92, 0.14);
+}
+
+.greeting-paper {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 252, 244, 0.98), transparent 62%),
+    radial-gradient(ellipse at 12% 95%, rgba(233, 210, 168, 0.42), transparent 50%),
+    radial-gradient(ellipse at 88% 95%, rgba(233, 210, 168, 0.38), transparent 50%),
+    linear-gradient(175deg, #fffdf9 0%, #fcf4e5 48%, #f5e6cb 100%);
+  box-shadow:
+    0 32px 90px rgba(1, 7, 19, 0.72),
+    0 0 60px rgba(244, 213, 141, 0.22),
+    inset 0 0 42px rgba(186, 146, 74, 0.14);
+}
+
+.btn-christmas-primary {
+  background: linear-gradient(180deg, #d73545 0%, #c62838 48%, #941d2e 100%);
+  border: 1.5px solid #f4d58d;
+  box-shadow:
+    0 10px 26px rgba(148, 29, 46, 0.46),
+    0 0 22px rgba(244, 213, 141, 0.26),
+    inset 0 1px 0 rgba(255, 248, 235, 0.42);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, filter 180ms ease;
+}
+
+.btn-christmas-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 32px rgba(148, 29, 46, 0.56),
+    0 0 30px rgba(244, 213, 141, 0.4),
+    inset 0 1px 0 rgba(255, 248, 235, 0.55);
+  filter: brightness(1.06);
+}
+
+.btn-christmas-primary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    0 4px 12px rgba(148, 29, 46, 0.5),
+    0 0 12px rgba(244, 213, 141, 0.22),
+    inset 0 2px 5px rgba(7, 21, 46, 0.32);
+}
+
+.btn-christmas-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Environmental Animations */
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 0.98;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes cloudDriftSlow {
+  0% {
+    transform: translate3d(-4%, 0, 0);
+  }
+  50% {
+    transform: translate3d(4%, 2px, 0);
+  }
+  100% {
+    transform: translate3d(-4%, 0, 0);
+  }
+}
+
+@keyframes cloudDriftReverse {
+  0% {
+    transform: translate3d(4%, 0, 0);
+  }
+  50% {
+    transform: translate3d(-4%, -2px, 0);
+  }
+  100% {
+    transform: translate3d(4%, 0, 0);
+  }
+}
+
+@keyframes fairyFlicker {
+  0%, 100% {
+    opacity: 0.62;
+  }
+  35% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.78;
+  }
+  82% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes chimneySmoke {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  20% {
+    opacity: 0.42;
+  }
+  70% {
+    opacity: 0.18;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(26px, -68px, 0) scale(1.85);
+  }
+}
+
+@keyframes windowGlow {
+  0%, 100% {
+    opacity: 0.88;
+  }
+  45% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes candleFlicker {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) rotate(-1.5deg);
+    opacity: 0.95;
+  }
+  25% {
+    transform: scaleY(1.12) scaleX(0.92) rotate(2deg);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleY(0.95) scaleX(1.04) rotate(-2deg);
+    opacity: 0.88;
+  }
+  75% {
+    transform: scaleY(1.08) scaleX(0.96) rotate(1deg);
+    opacity: 0.98;
+  }
+}
+
+@keyframes giftIdleBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.4px);
+  }
+}
+
+@keyframes starPulse {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.anim-twinkle {
+  animation: twinkle var(--tw-dur, 4s) ease-in-out infinite;
+  animation-delay: var(--tw-delay, 0s);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.anim-cloud-a {
+  animation: cloudDriftSlow 38s ease-in-out infinite;
+}
+
+.anim-cloud-b {
+  animation: cloudDriftReverse 46s ease-in-out infinite;
+}
+
+.anim-fairy {
+  animation: fairyFlicker var(--fl-dur, 3.2s) ease-in-out infinite;
+  animation-delay: var(--fl-delay, 0s);
+}
+
+.anim-smoke {
+  animation: chimneySmoke var(--sm-dur, 7s) ease-out infinite;
+  animation-delay: var(--sm-delay, 0s);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.anim-window {
+  animation: windowGlow var(--wn-dur, 5s) ease-in-out infinite;
+  animation-delay: var(--wn-delay, 0s);
+}
+
+.anim-candle {
+  animation: candleFlicker 0.95s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.anim-star-pulse {
+  animation: starPulse 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  .anim-twinkle,
+  .anim-cloud-a,
+  .anim-cloud-b,
+  .anim-fairy,
+  .anim-smoke,
+  .anim-window,
+  .anim-candle,
+  .anim-star-pulse {
+    animation: none !important;
+  }
+}
+
+/* Clean custom scrollbars for admin tables */
+.festive-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.festive-scroll::-webkit-scrollbar-track {
+  background: rgba(7, 21, 46, 0.45);
+}
+
+.festive-scroll::-webkit-scrollbar-thumb {
+  background: rgba(244, 213, 141, 0.35);
+  border-radius: 999px;
+}
+
+.festive-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 213, 141, 0.58);
+}
+
+.safe-pb {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.safe-pt {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
