@@ -1,0 +1,17 @@
+# Exclude non-production files from Vercel deployments
+references/
+*.mp4
+*.mov
+*.webm
+.local_data/
+backend/tests/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+README.md
+pytest.ini
+test-results/
+playwright-report/

@@ -44,6 +44,12 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Reference recordings & private design assets (NEVER commit!)
+references/
+*.mp4
+*.mov
+*.webm
+
 # Test screenshots / temp artifacts
 test-results/
 playwright-report/

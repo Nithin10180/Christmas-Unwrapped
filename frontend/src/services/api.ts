@@ -1,41 +1,63 @@
 import type { GiftId } from '../config/gifts';
 import type { DeviceCategory } from '../utils/device';
 
-export interface SpinPayload {
-  requestId: string;
+export interface AssignedGift {
   giftId: GiftId;
+  giftNumber: string;
   slotIndex: number;
-  cycle: number;
-  cycleCompleted: boolean;
-  selectedAt: string;
+  assignedAt: string | null;
+  opened: boolean;
+  openedAt: string | null;
+  deliveryStatus: string;
 }
 
-export interface VisitorProgress {
-  currentCycle: number;
-  cycleOpenedGifts: GiftId[];
-  cycleOpenedCount: number;
-  totalGiftsOpened: number;
-  cycleSize: number;
-  pendingSpin: SpinPayload | null;
+export interface VisitorProfile {
+  visitorId: string;
+  name: string;
+  hasEntered: boolean;
+  hasClaimedGift: boolean;
+  reloginCount: number;
+  hasRecoveryCode: boolean;
 }
 
 export interface SessionResponse {
   authenticated: boolean;
-  visitor: { name: string; hasEntered: boolean } | null;
-  progress: VisitorProgress | null;
+  eventId?: string;
+  visitor: VisitorProfile | null;
+  assignedGift: AssignedGift | null;
 }
 
 export interface EnterVisitorResponse {
   flow: 'visitor' | 'verify';
   authenticated?: boolean;
-  visitor?: { name: string; hasEntered: boolean } | null;
-  progress?: VisitorProgress | null;
+  eventId?: string;
+  visitor?: VisitorProfile | null;
+  assignedGift?: AssignedGift | null;
+  recoveryCode?: string;
 }
 
-export interface SpinGiftResponse {
-  spin: SpinPayload;
-  progress: VisitorProgress;
+export interface ClaimGiftResponse {
+  gift: AssignedGift;
+  assignedGift: AssignedGift;
+  visitor: VisitorProfile;
   idempotentReplay: boolean;
+}
+
+export interface InvitationResponse {
+  inviteId: string;
+  sharePath: string;
+  expiresAt: string;
+  senderName: string;
+  recipientName: string | null;
+  personalMessage: string | null;
+}
+
+export interface PublicInvitationData {
+  inviteId: string;
+  senderName: string;
+  recipientName: string | null;
+  personalMessage: string | null;
+  expiresAt: string;
 }
 
 export interface AdminStatusResponse {
@@ -44,18 +66,35 @@ export interface AdminStatusResponse {
   totpRequired: boolean;
 }
 
+export interface GiftDistributionItem {
+  giftId: GiftId;
+  giftNumber: string;
+  count: number;
+}
+
 export interface AdminStats {
+  totalRegisteredVisitors: number;
   totalVisits: number;
   uniqueVisitors: number;
   todayVisitors: number;
-  activeSessions: number;
+  returningVisitors: number;
+  claimedVisitors: number;
+  unclaimedVisitors: number;
+  giftsDelivered: number;
+  giftsOpened: number;
+  mostFrequentlyAwardedGift: GiftDistributionItem | null;
+  leastFrequentlyAwardedGift: GiftDistributionItem | null;
   mobileVisitors: number;
   desktopVisitors: number;
   tabletVisitors: number;
-  totalGiftsOpened: number;
-  mostFrequentlySelectedGift: { giftId: GiftId; count: number } | null;
-  giftDistribution: Array<{ giftId: GiftId; count: number }>;
+  greetingDownloads: number;
+  deliveryReplays: number;
+  invitationsCreated: number;
+  invitationsOpened: number;
+  giftsClaimedViaInvites: number;
+  giftDistribution: GiftDistributionItem[];
   retentionDays: number;
+  eventId: string;
   generatedAtIst: string;
 }
 
@@ -73,9 +112,13 @@ export interface AdminVisitorRow {
   lastActivityDateIst: string;
   lastActivityTimeIst: string;
   visitCount: number;
-  currentCycle: number;
-  totalGiftsOpened: number;
-  selectedGiftIds: GiftId[];
+  reloginCount: number;
+  assignedGiftId: GiftId | null;
+  assignedGiftNumber: string | null;
+  claimStatus: 'claimed' | 'unclaimed';
+  giftOpened: boolean;
+  replayCount: number;
+  greetingDownloadCount: number;
 }
 
 export interface AdminDashboardResponse {
@@ -88,6 +131,11 @@ export interface AdminDashboardResponse {
     totalPages: number;
   };
   availableCities: string[];
+}
+
+export interface GiftRecipientsResponse {
+  giftId: GiftId;
+  recipients: AdminVisitorRow[];
 }
 
 export class ApiError extends Error {
@@ -145,6 +193,7 @@ export function submitVisitorEntry(payload: {
   city?: string;
   deviceCategory: DeviceCategory;
   minorConsentConfirmed?: boolean;
+  inviteId?: string | null;
 }): Promise<EnterVisitorResponse> {
   return requestJson<EnterVisitorResponse>('/api/visitor/enter', {
     method: 'POST',
@@ -155,25 +204,81 @@ export function submitVisitorEntry(payload: {
       city: payload.city?.trim() ? payload.city.trim() : null,
       deviceCategory: payload.deviceCategory,
       minorConsentConfirmed: Boolean(payload.minorConsentConfirmed),
+      inviteId: payload.inviteId || null,
     }),
   });
 }
 
-export function spinGift(requestId: string): Promise<SpinGiftResponse> {
-  return requestJson<SpinGiftResponse>('/api/gift/spin', {
+export function loginReturningVisitor(name: string, recoveryCode: string): Promise<SessionResponse> {
+  return requestJson<SessionResponse>('/api/visitor/login', {
     method: 'POST',
-    body: JSON.stringify({ requestId }),
+    body: JSON.stringify({ name: name.trim(), recoveryCode: recoveryCode.trim() }),
   });
 }
 
-export function completeSpin(requestId?: string): Promise<SessionResponse> {
-  return requestJson<SessionResponse>('/api/gift/complete', {
+export function updateDisplayName(name: string): Promise<SessionResponse> {
+  return requestJson<SessionResponse>('/api/visitor/display-name', {
+    method: 'PATCH',
+    body: JSON.stringify({ name: name.trim() }),
+  });
+}
+
+export function logoutVisitor(): Promise<{ authenticated: boolean }> {
+  return requestJson<{ authenticated: boolean }>('/api/visitor/logout', {
+    method: 'POST',
+  });
+}
+
+export function claimGift(requestId: string, inviteId?: string | null): Promise<ClaimGiftResponse> {
+  return requestJson<ClaimGiftResponse>('/api/gift/claim', {
+    method: 'POST',
+    body: JSON.stringify({ requestId, inviteId: inviteId || null }),
+  });
+}
+
+export function markGiftOpened(requestId?: string): Promise<SessionResponse> {
+  return requestJson<SessionResponse>('/api/gift/opened', {
     method: 'POST',
     body: JSON.stringify({ requestId: requestId ?? null }),
   });
 }
 
-export function resolveCityFromCoords(latitude: number, longitude: number): Promise<{ city: string | null }> {
+export function recordDeliveryReplay(): Promise<SessionResponse> {
+  return requestJson<SessionResponse>('/api/visitor/replay', {
+    method: 'POST',
+  });
+}
+
+export function recordGreetingDownload(): Promise<{ recorded: boolean }> {
+  return requestJson<{ recorded: boolean }>('/api/visitor/greeting-download', {
+    method: 'POST',
+  });
+}
+
+export function createInvitation(payload: {
+  senderName: string;
+  recipientName?: string;
+  personalMessage?: string;
+}): Promise<InvitationResponse> {
+  return requestJson<InvitationResponse>('/api/invitations', {
+    method: 'POST',
+    body: JSON.stringify({
+      senderName: payload.senderName.trim(),
+      recipientName: payload.recipientName?.trim() || null,
+      personalMessage: payload.personalMessage?.trim() || null,
+    }),
+  });
+}
+
+export function fetchInvitation(inviteId: string, preview = false): Promise<PublicInvitationData> {
+  const qs = preview ? '?preview=true' : '';
+  return requestJson<PublicInvitationData>(`/api/invitations/${encodeURIComponent(inviteId)}${qs}`);
+}
+
+export function resolveCityFromCoords(
+  latitude: number,
+  longitude: number
+): Promise<{ city: string | null }> {
   return requestJson<{ city: string | null }>('/api/location/resolve-city', {
     method: 'POST',
     body: JSON.stringify({ latitude, longitude }),
@@ -197,6 +302,7 @@ export function fetchAdminDashboard(params: {
   city?: string;
   device?: string;
   gift?: string;
+  status?: string;
   page?: number;
   pageSize?: number;
   rebuild?: boolean;
@@ -207,10 +313,15 @@ export function fetchAdminDashboard(params: {
   if (params.city) qs.set('city', params.city);
   if (params.device) qs.set('device', params.device);
   if (params.gift) qs.set('gift', params.gift);
+  if (params.status) qs.set('status', params.status);
   if (params.page) qs.set('page', String(params.page));
   if (params.pageSize) qs.set('pageSize', String(params.pageSize));
   if (params.rebuild) qs.set('rebuild', 'true');
   return requestJson<AdminDashboardResponse>(`/api/admin/dashboard?${qs.toString()}`);
+}
+
+export function fetchGiftRecipients(giftId: GiftId): Promise<GiftRecipientsResponse> {
+  return requestJson<GiftRecipientsResponse>(`/api/admin/gifts/${encodeURIComponent(giftId)}/recipients`);
 }
 
 export function deleteAdminVisitor(visitorId: string): Promise<{ deleted: boolean }> {
@@ -233,7 +344,14 @@ export function logoutAdmin(): Promise<{ authenticated: boolean }> {
 
 export function getExportUrl(
   fmt: 'csv' | 'xlsx',
-  filters: { search?: string; date?: string; city?: string; device?: string; gift?: string }
+  filters: {
+    search?: string;
+    date?: string;
+    city?: string;
+    device?: string;
+    gift?: string;
+    status?: string;
+  }
 ): string {
   const qs = new URLSearchParams();
   if (filters.search) qs.set('search', filters.search);
@@ -241,6 +359,7 @@ export function getExportUrl(
   if (filters.city) qs.set('city', filters.city);
   if (filters.device) qs.set('device', filters.device);
   if (filters.gift) qs.set('gift', filters.gift);
+  if (filters.status) qs.set('status', filters.status);
   const query = qs.toString();
   return `/api/admin/export/${fmt}${query ? `?${query}` : ''}`;
 }

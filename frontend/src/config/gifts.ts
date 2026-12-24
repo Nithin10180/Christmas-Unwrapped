@@ -18,12 +18,13 @@ export type GiftId =
 
 export interface GiftConfigEntry {
   id: GiftId;
+  number: string;
   title: string | null;
   description: string | null;
-  coverImage: string | null;
-  audioFile: string | null;
-  gifFile: string | null;
-  videoFile: string | null;
+  image: string | null;
+  gif: string | null;
+  audio: string | null;
+  video: string | null;
   customComponent: string | null;
   isConfigured: boolean;
 }
@@ -33,6 +34,7 @@ export type GiftFabricTexture = 'velvet' | 'matte' | 'linen' | 'foil' | 'pearl';
 
 export interface GiftWrappingVisual {
   id: GiftId;
+  number: string;
   slotIndex: number;
   label: string;
   wrapBase: string;
@@ -51,21 +53,22 @@ export interface GiftWrappingVisual {
 }
 
 export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
-  { id: 'gift_01', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_02', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_03', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_04', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_05', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_06', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_07', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_08', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_09', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
-  { id: 'gift_10', title: null, description: null, coverImage: null, audioFile: null, gifFile: null, videoFile: null, customComponent: null, isConfigured: false },
+  { id: 'gift_01', number: '01', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_02', number: '02', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_03', number: '03', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_04', number: '04', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_05', number: '05', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_06', number: '06', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_07', number: '07', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_08', number: '08', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_09', number: '09', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
+  { id: 'gift_10', number: '10', title: null, description: null, image: null, gif: null, audio: null, video: null, customComponent: null, isConfigured: false },
 ];
 
 export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   {
     id: 'gift_01',
+    number: '01',
     slotIndex: 0,
     label: 'Gift 01',
     wrapBase: '#6D1828',
@@ -84,6 +87,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_02',
+    number: '02',
     slotIndex: 1,
     label: 'Gift 02',
     wrapBase: '#12372A',
@@ -102,6 +106,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_03',
+    number: '03',
     slotIndex: 2,
     label: 'Gift 03',
     wrapBase: '#10213A',
@@ -120,6 +125,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_04',
+    number: '04',
     slotIndex: 3,
     label: 'Gift 04',
     wrapBase: '#EFE7DA',
@@ -138,6 +144,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_05',
+    number: '05',
     slotIndex: 4,
     label: 'Gift 05',
     wrapBase: '#C8A366',
@@ -156,6 +163,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_06',
+    number: '06',
     slotIndex: 5,
     label: 'Gift 06',
     wrapBase: '#0E4030',
@@ -174,6 +182,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_07',
+    number: '07',
     slotIndex: 6,
     label: 'Gift 07',
     wrapBase: '#591522',
@@ -192,6 +201,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_08',
+    number: '08',
     slotIndex: 7,
     label: 'Gift 08',
     wrapBase: '#E9EEF2',
@@ -210,6 +220,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_09',
+    number: '09',
     slotIndex: 8,
     label: 'Gift 09',
     wrapBase: '#20242C',
@@ -228,6 +239,7 @@ export const GIFT_WRAPPINGS: readonly GiftWrappingVisual[] = [
   },
   {
     id: 'gift_10',
+    number: '10',
     slotIndex: 9,
     label: 'Gift 10',
     wrapBase: '#163266',

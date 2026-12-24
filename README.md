@@ -1,183 +1,83 @@
-# Christmas Unwrapped 🎄
+# Christmas Unwrapped
 
-> *"A little Christmas magic, just for you."*
+> *"Some gifts are meant to be discovered."*
 
-Phase 1 of **Christmas Unwrapped** — a mobile-first, interactive Christmas snow-globe web experience designed for **zero-cost hosting on the Vercel Hobby plan (₹0)** using a single GitHub repository, single Vercel project, and single public URL.
+**Christmas Unwrapped** — a mobile-first, luxury interactive Christmas experience built for **zero-cost hosting on the Vercel Hobby plan (₹0)** using a single GitHub repository, single Vercel project, and single public URL.
+
+## What's Included (Phase 2)
+
+- **Claude-inspired interactive snowfall & snowman physics:** Real-time Canvas 2D simulation (`70%` tiny / `25%` medium / `5%` crystals), directional pointer velocity, acceleration, CW/CCW vortex swirling, inertia & damping, height-map snow accumulation with carved depressions, rolling/lifting multiple organic snowballs, 2-tier and 3-tier snowman stacking (eyes, carrot nose, twig arms, burgundy scarf, buttons), unstable 4+/off-center collapse back into a natural snow mound, gentle snowball shake reactions on the 3D tree & gifts, and a discreet `Reset snow` button.
+- **Numbered 3D luxury gift carousel & procedural Santa delivery:** Real Three.js PBR scene with 10 distinct gift boxes wearing brushed champagne-gold hanging number tags (`01`–`10`), original procedural 3D Santa Claus, dark walnut & brass sleigh, glowing lantern, and 4 articulated galloping reindeer connected by reins. Subtle ambient Santa flights cross the distant sky every 35–70s. Pressing `Discover Your Gift` runs a coordinated GSAP state machine (`SPINNING` → `SANTA_APPROACHING` mid-spin → `GIFT_SELECTED` closed → `SANTA_DELIVERING` same single gift with handwritten `To/From` tag → `SANTA_DEPARTING` waving arm → `GIFT_UNWRAPPING` only after Santa exits → `GIFT_REVEALED`), with a discreet `Skip Animation` control and reduced-motion support.
+- **One lucky gift per visitor with balanced CSPRNG randomisation:** Uses Python's `secrets` module with atomic ETag conditional writes on private Vercel Blob storage. Enforces **at least 4 distinct gift numbers in every rolling 5-claim window**, **no back-to-back repeat**, recency/frequency weighting toward less-awarded gifts, and strict one-gift immutability per visitor per event (`CHRISTMAS_EVENT_ID`).
+- **Returning visitors, duplicate-name prevention & editable display name:** Normalised event-scoped name reservation (NFKC + whitespace collapse + casefold) with atomic `if_absent` writes, private Argon2id-hashed recovery codes (`CU-XXXX-XXXX-XXXX`), `Already visited? Sign in again` modal, neutral duplicate-name error (zero PII leakage), and a discreet top-right Profile Menu (`My Christmas Gift`, `Edit Display Name`, `Replay Santa's Delivery`, `Send to a Friend`, `Download Greeting`, `Logout`, `Sign In Again`).
+- **Personalised greeting cards & Send to a Friend (`/s/{inviteId}`):** Default public sender is always **`Nithin`** (`With love, Nithin ❤️`) via `frontend/src/config/site.ts`. Visitors can create independent shareable invitation links with a custom sender name (including inline clickable signature editing), optional recipient name, optional 300-char note, live preview, WhatsApp/Copy/Native Share, and a luxury wax-seal envelope opening animation exclusively for `/s/{inviteId}` links. High-resolution `1080×1350` PNG export includes the lucky gift number and approved sender signature with zero PII in filenames or public share URLs.
+- **Private admin dashboard (`Santa's Private Dashboard`):** Hidden owner entry (`Name: Nithin`, `Age: 100`, private numeric `ADMIN_ENTRY_TRIGGER` checked before ordinary `1..99` age validation) followed by Argon2id password (+ optional TOTP) verification, HttpOnly session cookies, CSRF protection, and rate limiting. Displays real IST analytics including returning visitors, claimed/unclaimed, delivered/opened, most & least awarded gift, greeting downloads, delivery replays, invitations created/opened, gifts claimed via invites, clickable Gift 01–10 recipient drill-down, 13-column management table (plus mobile expandable cards), formula-safe CSV/XLSX exports, and record deletion.
+- **Future Phase 3 asset slots preserved:** `frontend/public/assets/gifts/gift_01..gift_10/` and `frontend/public/assets/audio/background/` remain intentionally empty (no invented gift content, no audio, no Jesus photo experience yet).
 
 ## Architecture (Vercel Only)
 
-- **Frontend:** React 19, Vite 6, TypeScript, Tailwind CSS v4, **Three.js (WebGL PBR 3D carousel & unwrapping)**, GSAP timelines, Canvas 2D interactive snowfall/accumulation/snowball physics, bespoke photorealistic WebP winter backdrops (`bg_desktop.webp`, `bg_mobile.webp`), editorial cake illustration (`cake_slice.webp`), and Cormorant Garamond / Manrope / Alex Brush typography.
+- **Frontend:** React 19, Vite 6, TypeScript, Tailwind CSS v4, Three.js, GSAP, Canvas 2D, locally optimised WebP backdrops (`bg_desktop.webp`, `bg_mobile.webp`, `cake_slice.webp`), Cormorant Garamond / Manrope / Alex Brush typography.
 - **Backend:** Python FastAPI running as a Vercel Serverless Function (`/api/index.py` → `backend/app/main.py`).
-- **Private Persistent Storage:** Private **Vercel Blob** store accessed exclusively server-side via authenticated REST calls with `?cache=0` consistent reads and `If-Match` / `x-if-match` ETag optimistic concurrency control (no external DB, no Render, no MongoDB, no Supabase, no public PII URLs).
-- **Local Development Storage:** Thread-safe and coroutine-safe local atomic JSON store with real SHA-256 ETags under `.local_data/blob/` (gitignored; automatically disabled on Vercel).
-- **Static Assets:** Ready-to-populate public asset folders under `frontend/public/assets/gifts/gift_01..gift_10/` and `frontend/public/assets/audio/background/` (Phase 1 intentionally ships zero audio and zero invented gift content).
-
-## Project Structure
-
-```text
-christmas-unwrapped/
-├── api/
-│   └── index.py                  # Vercel Python Serverless Function entrypoint
-├── backend/
-│   ├── app/
-│   │   ├── main.py               # FastAPI app & security headers
-│   │   ├── config.py             # Environment variable config
-│   │   ├── models/schemas.py     # Pydantic validation schemas
-│   │   ├── routers/
-│   │   │   ├── public.py         # /api/health, /api/session, /api/visitor/enter, /api/gift/spin, /api/gift/complete
-│   │   │   └── admin.py          # Protected /api/admin/* routes (Argon2id + CSRF + HttpOnly session)
-│   │   ├── security/
-│   │   │   ├── auth.py           # Argon2id, HMAC cookies, TOTP, rate limiting
-│   │   │   ├── cookies.py        # HttpOnly/Secure/SameSite cookie helpers
-│   │   │   └── hash_password.py  # CLI Argon2id password hash generator
-│   │   ├── services/
-│   │   │   ├── gift_selector.py  # Unbiased secrets-based no-repeat gift selection
-│   │   │   ├── visitor_service.py# Per-visitor records, IST stats, retention purge
-│   │   │   └── export_service.py # Formula-injection-safe CSV & XLSX exports
-│   │   └── storage/
-│   │       ├── base.py           # Abstract BlobStore with ETag retry loop
-│   │       ├── vercel_blob.py    # Private Vercel Blob REST client
-│   │       ├── local_store.py    # Atomic local dev JSON store with real ETags
-│   │       └── factory.py        # Storage selector (fail-closed on Vercel)
-│   ├── tests/
-│   │   ├── test_randomness.py    # 1,200 complete cycles + boundary + independence + concurrency
-│   │   ├── test_blob_store.py    # ETag preconditions + Vercel Blob REST contract tests
-│   │   └── test_api.py           # Validation, privacy, authz, CSRF, exports, retention
-│   ├── requirements.txt
-│   └── .env.example
-├── frontend/
-│   ├── public/assets/
-│   │   ├── gifts/gift_01..gift_10/.gitkeep
-│   │   ├── audio/background/.gitkeep
-│   │   ├── illustrations/        # bg_desktop.webp, bg_mobile.webp, cake_slice.webp
-│   │   └── fonts/.gitkeep
-│   ├── src/
-│   │   ├── config/gifts.ts       # 10 empty future gift slots + PBR material/shape configs
-│   │   ├── components/
-│   │   │   ├── ChristmasBackground/
-│   │   │   ├── SnowEngine/
-│   │   │   ├── SnowAccumulation/
-│   │   │   ├── SnowballPhysics/
-│   │   │   ├── WelcomeForm/
-│   │   │   ├── GiftCarousel3D/   # Real Three.js PBR 3D carousel & unwrapping
-│   │   │   ├── GreetingCard/
-│   │   │   └── AdminDashboard/
-│   │   ├── services/api.ts
-│   │   ├── styles/index.css
-│   │   ├── utils/
-│   │   │   ├── festivalDate.ts
-│   │   │   ├── greetingCardPng.ts
-│   │   │   └── device.ts
-│   │   └── App.tsx
-│   ├── index.html
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── vite.config.ts
-├── vercel.json                   # Single-project Vercel build & routing config
-├── requirements.txt              # Root Python dependencies for Vercel Functions
-├── package.json
-├── pytest.ini
-├── .env.example
-└── .gitignore
-```
+- **Storage:** Private **Vercel Blob** store with `?cache=0` consistent reads and `If-Match` / `x-if-match` ETag conditional writes. Local development uses a thread-safe atomic JSON store under `.local_data/blob/` (gitignored and automatically disabled on Vercel).
 
 ## Local Development on Windows (PowerShell)
 
-### 1. Prerequisites
-- Node.js 20+ and npm
-- Python 3.10+ and pip
-
-### 2. Install Dependencies
 ```powershell
 cd christmas-unwrapped
 pip install -r requirements.txt
 npm --prefix frontend install
-```
-
-### 3. Configure Environment Variables (Private Local `.env`)
-Copy `.env.example` to `.env` (never commit `.env`):
-```powershell
 Copy-Item .env.example .env
 ```
 
-Generate a random `SESSION_SECRET`:
+Generate secrets privately in `.env`:
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
-
-Generate an **Argon2id** hash for `ADMIN_PASSWORD_HASH`:
-```powershell
 python -m backend.app.security.hash_password
 ```
 
-Fill in `.env` privately with:
-- `SESSION_SECRET`
-- `ADMIN_ENTRY_TRIGGER` (your private numeric value — never share or commit it)
-- `ADMIN_PASSWORD_HASH` (output from `hash_password`)
-- Leave `BLOB_READ_WRITE_TOKEN` blank locally to use `.local_data/blob/` automatically (`ALLOW_LOCAL_FILE_STORE=true`), or set your private Vercel Blob token to test against Vercel Blob.
-- Keep `COOKIE_SECURE=false` for `http://localhost:5173`.
+Fill in `SESSION_SECRET`, `ADMIN_ENTRY_TRIGGER`, and `ADMIN_PASSWORD_HASH`. Keep `BLOB_READ_WRITE_TOKEN` empty locally (`ALLOW_LOCAL_FILE_STORE=true`) and `COOKIE_SECURE=false` for localhost.
 
-### 4. Run Backend + Frontend
-Terminal 1 (FastAPI backend on port 8000):
+Start backend and frontend:
 ```powershell
 uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Terminal 2 (Vite dev server on port 5173 with `/api` proxy):
-```powershell
 npm --prefix frontend run dev
 ```
 
-Open `http://localhost:5173`.
+Open `http://localhost:5173`. In `npm run dev` only, append `?__devDate=2026-12-25` (or `2026-12-24`, `2026-12-28`, `2026-12-31`, `2027-01-01`, `2026-12-20`) to test festival date greetings.
 
-### 5. Testing Festival Date Greetings (Development Only)
-In `npm run dev` only (never exposed in production builds), append `?__devDate=2026-12-25` (or `2026-12-24`, `2026-12-28`, `2026-12-31`, `2027-01-01`, `2026-12-20`) to preview each dynamic greeting.
-
-## Running Automated Tests & Production Build
+## Verification & Automated Tests
 
 ```powershell
 pytest -c pytest.ini backend/tests -v
+npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
 
-## Deploying to Vercel Hobby Plan (₹0)
+Backend tests cover ordinary age validation (`1..99` vs `0`/negative/decimal/`100`), hidden admin trigger (`age: 100`), duplicate normalised name prevention, recovery code login, display name updates, strict one-gift-per-visitor claims, concurrent claim race protection, **10,000-claim rolling-window RNG verification**, invitation create/open/claim tracking, legacy multi-spin record migration, retention cleanup, CSRF, formula-injection CSV sanitization, and XLSX exports.
 
-1. Push this single repository (`christmas-unwrapped/`) to GitHub — **verify `.env` and `.local_data/` are not committed**.
-2. Go to [vercel.com](https://vercel.com) → **Add New → Project** → import your repository (keep on the **Hobby** plan; do not enable paid upgrades).
-3. Leave the root directory at the folder containing `vercel.json`, `api/`, `backend/`, `frontend/`, and `requirements.txt`.
-4. **Create a Private Vercel Blob Store:**
-   - Open your Vercel project → **Storage** → **Create Database / Store** → **Blob**.
-   - Select **Private** access (mandatory so visitor JSON objects are never publicly accessible).
-   - Connect the store to your project — Vercel automatically injects `BLOB_READ_WRITE_TOKEN` (and `BLOB_STORE_ID` when applicable).
-5. **Configure Project Environment Variables** (Settings → Environment Variables → Production):
-   - `APP_ENV=production`
-   - `COOKIE_SECURE=true`
-   - `ALLOW_LOCAL_FILE_STORE=false`
-   - `SESSION_SECRET=<random 48+ char secret>`
-   - `ADMIN_ENTRY_TRIGGER=<your private numeric trigger>`
-   - `ADMIN_PASSWORD_HASH=<Argon2id hash>`
-   - `ADMIN_TOTP_SECRET=<optional Base32 secret for 6-digit OTP>`
-   - `VISITOR_RETENTION_DAYS=30`
-   - `BLOB_STORE_ID=<copy from your private Blob store settings if not auto-injected>`
-6. Deploy. Vercel builds `frontend/dist` with Vite, compiles `api/index.py` with Python, routes `/api/*` to FastAPI, and serves SPA routes cleanly on refresh.
+## Vercel Hobby Plan Environment Variables (₹0)
 
-> **Important:** Private Blob writes and reads run strictly inside the FastAPI serverless function. Never expose `BLOB_READ_WRITE_TOKEN` with a `VITE_` prefix or to the browser.
+Configure under **Settings → Environment Variables → Production**:
 
-## Free-Tier Quota Optimisation
+- `APP_ENV=production`
+- `CHRISTMAS_EVENT_ID=christmas_2026`
+- `COOKIE_SECURE=true`
+- `ALLOW_LOCAL_FILE_STORE=false`
+- `SESSION_SECRET=<random 48+ char secret>`
+- `ADMIN_ENTRY_TRIGGER=<private numeric value>`
+- `ADMIN_PASSWORD_HASH=<Argon2id hash>`
+- `ADMIN_TOTP_SECRET=<optional Base32 secret>`
+- `VISITOR_RETENTION_DAYS=30`
+- `INVITE_RETENTION_DAYS=60`
+- `BLOB_READ_WRITE_TOKEN=<auto-injected when connecting Private Vercel Blob>`
+- `BLOB_STORE_ID=<set if not auto-derivable from token>`
 
-- Anonymous visitor session identity is signed inside an `HttpOnly` HMAC-SHA256 cookie — zero extra Blob reads per session check.
-- Each visitor's personal record & gift history lives at `visitors/{visitor_id}.json`.
-- A private summary index (`index/visitors_summary.json`) serves dashboard refreshes in a **single** Blob read (with a one-click **Rebuild Index** button in the dashboard if ever needed).
-- The admin dashboard defaults to **manual Refresh** (auto-refresh every 30s is an opt-in toggle defaulting to OFF) so background tabs never burn Hobby-tier read quotas.
-- Future Phase 2 songs, GIFs, and images will be loaded lazily only when their specific gift opens — never preloaded upfront.
+## Important Operational Notes
 
-## Phase 2 Readiness
-
-Drop future assets into:
-- `frontend/public/assets/gifts/gift_01/` … `gift_10/`
-- `frontend/public/assets/audio/background/`
-
-Then update the corresponding empty entry in `frontend/src/config/gifts.ts` (`isConfigured: true`). Missing assets never produce 404 errors or break the Phase 1 experience.
+- **Legacy multi-spin migration:** Existing Phase 1 records containing `selectedGiftHistory` are migrated non-destructively on read/write by preserving the **first awarded gift** for the event while keeping historical arrays intact (never silently deleted).
+- **Identity & deduplication caveat:** Because visitors are not forced to create accounts or verify real-world IDs, optional email and anonymous browser sessions + normalised names cannot strictly guarantee one gift per physical human across entirely separate devices or distinct names.
+- **Free-tier Blob usage:** Snow particle/physics interactions run 100% client-side with zero backend calls. Dashboard analytics read a single summary index blob (`index/visitors_summary.json`), and auto-refresh defaults to **OFF** to conserve Vercel Hobby-tier read quotas. Distribution updates happen atomically only on new gift claims.
+- **Private files excluded:** `.env`, `.local_data/`, `references/`, and video recordings (`*.mp4`, `*.mov`, `*.webm`) are ignored by both `.gitignore` and `.vercelignore`.
 
 ## License
 

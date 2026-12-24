@@ -50,6 +50,8 @@ class Settings:
     cookie_secure: bool
     allow_local_file_store: bool
     local_store_dir: Path
+    event_id: str = "christmas_2026"
+    invite_retention_days: int = 60
     admin_session_ttl_seconds: int = 60 * 60 * 8  # 8 hours
     admin_challenge_ttl_seconds: int = 60 * 5  # 5 minutes
     active_session_window_seconds: int = 60 * 15  # 15 minutes
@@ -57,6 +59,8 @@ class Settings:
     login_rate_limit_window_seconds: int = 60 * 15
     entry_rate_limit_max: int = 30
     entry_rate_limit_window_seconds: int = 60 * 5
+    invite_rate_limit_max: int = 15
+    invite_rate_limit_window_seconds: int = 60 * 10
 
 
 @lru_cache(maxsize=1)
@@ -101,6 +105,13 @@ def get_settings() -> Settings:
     local_dir_env = os.environ.get("LOCAL_STORE_DIR", "").strip()
     local_store_dir = Path(local_dir_env) if local_dir_env else _ROOT_DIR / ".local_data" / "blob"
 
+    event_id = os.environ.get("CHRISTMAS_EVENT_ID", "christmas_2026").strip() or "christmas_2026"
+    invite_ret_raw = os.environ.get("INVITE_RETENTION_DAYS", "60").strip()
+    try:
+        invite_retention_days = max(1, min(365, int(invite_ret_raw)))
+    except ValueError:
+        invite_retention_days = 60
+
     return Settings(
         app_env=app_env,
         is_production=is_production,
@@ -116,6 +127,8 @@ def get_settings() -> Settings:
         cookie_secure=cookie_secure,
         allow_local_file_store=allow_local_store,
         local_store_dir=local_store_dir,
+        event_id=event_id,
+        invite_retention_days=invite_retention_days,
     )
 
 

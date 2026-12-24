@@ -51,7 +51,6 @@ function drawBotanicalSprig(
   ctx.quadraticCurveTo(42, -16, 98, -8);
   ctx.stroke();
 
-  // Delicate pine needles
   for (let i = 1; i <= 11; i++) {
     const t = i / 12;
     const bx = t * 92;
@@ -63,7 +62,6 @@ function drawBotanicalSprig(
     ctx.lineTo(bx - 8, by + 16);
     ctx.stroke();
   }
-  // Tiny subtle gold berries
   ctx.fillStyle = 'rgba(212, 175, 117, 0.72)';
   ctx.beginPath();
   ctx.arc(14, -4, 4.5, 0, Math.PI * 2);
@@ -74,9 +72,12 @@ function drawBotanicalSprig(
 
 /**
  * Generates a high-resolution (1080x1350) luxury editorial Christmas letter PNG
- * sized cleanly for WhatsApp and Instagram sharing.
+ * sized cleanly for WhatsApp and Instagram sharing, with zero PII in filename.
  */
-export async function generateGreetingCardPng(greeting: FestivalGreeting): Promise<Blob> {
+export async function generateGreetingCardPng(
+  greeting: FestivalGreeting,
+  giftNumber?: string | null
+): Promise<Blob> {
   if (document.fonts && document.fonts.ready) {
     try {
       await document.fonts.ready;
@@ -101,7 +102,6 @@ export async function generateGreetingCardPng(greeting: FestivalGreeting): Promi
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle soft vignette glow behind stationery
   const glow = ctx.createRadialGradient(width / 2, height * 0.48, 80, width / 2, height * 0.48, 680);
   glow.addColorStop(0, 'rgba(212, 175, 117, 0.14)');
   glow.addColorStop(1, 'rgba(5, 10, 18, 0)');
@@ -109,11 +109,11 @@ export async function generateGreetingCardPng(greeting: FestivalGreeting): Promi
   ctx.fillRect(0, 0, width, height);
 
   // 2) Textured ivory stationery sheet
-  const pad = 68;
+  const pad = 64;
   const cardX = pad;
-  const cardY = 76;
+  const cardY = 64;
   const cardW = width - pad * 2;
-  const cardH = height - 152;
+  const cardH = height - 128;
 
   const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
     ctx.beginPath();
@@ -142,7 +142,6 @@ export async function generateGreetingCardPng(greeting: FestivalGreeting): Promi
   ctx.fill();
   ctx.restore();
 
-  // Whisper-thin double champagne-gold border
   roundRect(cardX, cardY, cardW, cardH, 22);
   ctx.strokeStyle = '#D4AF75';
   ctx.lineWidth = 2.5;
@@ -153,48 +152,80 @@ export async function generateGreetingCardPng(greeting: FestivalGreeting): Promi
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // Minimal botanical pine sprigs
   drawBotanicalSprig(ctx, cardX + 46, cardY + 62, 1, 0.14);
   drawBotanicalSprig(ctx, cardX + cardW - 46, cardY + 62, -1, -0.14);
 
-  // Subtle eyebrow & hairline divider
+  // Lucky gift badge
+  let y = cardY + 104;
   ctx.textAlign = 'center';
+  if (giftNumber) {
+    const pillW = 280;
+    const pillH = 44;
+    roundRect(width / 2 - pillW / 2, y - 30, pillW, pillH, 22);
+    ctx.fillStyle = 'rgba(120, 28, 45, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(185, 146, 82, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = '#781C2D';
+    ctx.font = '600 18px "Manrope", system-ui, sans-serif';
+    ctx.fillText(`YOUR LUCKY GIFT · NO. ${giftNumber}`, width / 2, y - 2);
+    y += 56;
+  }
+
+  // Eyebrow & hairline divider
   ctx.fillStyle = '#781C2D';
-  ctx.font = '500 20px "Manrope", system-ui, sans-serif';
-  ctx.fillText(greeting.eyebrow.toUpperCase(), width / 2, cardY + 114);
+  ctx.font = '500 18px "Manrope", system-ui, sans-serif';
+  ctx.fillText(greeting.eyebrow.toUpperCase(), width / 2, y);
 
   ctx.strokeStyle = 'rgba(212, 175, 117, 0.65)';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(width / 2 - 48, cardY + 138);
-  ctx.lineTo(width / 2 + 48, cardY + 138);
+  ctx.moveTo(width / 2 - 48, y + 20);
+  ctx.lineTo(width / 2 + 48, y + 20);
   ctx.stroke();
 
   // Headline
   ctx.fillStyle = '#1B2230';
-  ctx.font = '500 60px "Cormorant Garamond", Georgia, serif';
-  let y = cardY + 224;
-  for (const line of wrapCanvasText(ctx, greeting.headline, cardW - 150)) {
+  ctx.font = '500 54px "Cormorant Garamond", Georgia, serif';
+  y += 86;
+  for (const line of wrapCanvasText(ctx, greeting.headline, cardW - 140)) {
     ctx.fillText(line, width / 2, y);
-    y += 72;
+    y += 64;
   }
 
-  y += 30;
+  // Optional personal message from a friend invitation
+  if (greeting.personalMessage) {
+    y += 10;
+    ctx.fillStyle = '#5B392E';
+    ctx.font = 'italic 27px "Cormorant Garamond", Georgia, serif';
+    const quoted = `"${greeting.personalMessage}"`;
+    for (const line of wrapCanvasText(ctx, quoted, cardW - 190).slice(0, 4)) {
+      ctx.fillText(line, width / 2, y);
+      y += 38;
+    }
+    y += 12;
+  }
+
+  y += 12;
   // Body paragraphs
   ctx.fillStyle = '#2F2A26';
-  ctx.font = '400 30px "Cormorant Garamond", Georgia, serif';
+  ctx.font = '400 26px "Cormorant Garamond", Georgia, serif';
+  const bodyLimitY = cardY + cardH - 365;
   for (const para of greeting.bodyParagraphs) {
-    for (const line of wrapCanvasText(ctx, para, cardW - 180)) {
+    for (const line of wrapCanvasText(ctx, para, cardW - 170)) {
+      if (y > bodyLimitY) break;
       ctx.fillText(line, width / 2, y);
-      y += 45;
+      y += 36;
     }
-    y += 26;
+    y += 16;
   }
 
-  // Embed realistic fine-art patisserie cake slice with soft oval feather so edges dissolve seamlessly
+  // Fine-art cake slice with feathered oval clip
   if (cakeImg) {
-    const cSize = 235;
-    const drawY = Math.min(y - 6, cardY + cardH - 405);
+    const cSize = 185;
+    const drawY = Math.min(Math.max(y - 4, cardY + cardH - 375), cardY + cardH - 340);
     ctx.save();
     ctx.beginPath();
     ctx.ellipse(width / 2, drawY + cSize * 0.5, cSize * 0.44, cSize * 0.44, 0, 0, Math.PI * 2);
@@ -205,17 +236,17 @@ export async function generateGreetingCardPng(greeting: FestivalGreeting): Promi
   }
 
   // Signature block anchored gracefully near bottom
-  const sigY = cardY + cardH - 146;
+  const sigY = cardY + cardH - 134;
   ctx.fillStyle = '#6B5D51';
   ctx.font = 'italic 26px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(greeting.signatureLabel, width / 2, sigY);
   ctx.fillStyle = '#781C2D';
-  ctx.font = '400 62px "Alex Brush", "Cormorant Garamond", cursive';
-  ctx.fillText(greeting.signatureName, width / 2, sigY + 66);
+  ctx.font = '400 60px "Alex Brush", "Cormorant Garamond", cursive';
+  ctx.fillText(`${greeting.signatureName} ${greeting.signatureEmoji}`, width / 2, sigY + 62);
 
   ctx.fillStyle = 'rgba(107, 93, 81, 0.65)';
-  ctx.font = '500 16px "Manrope", system-ui, sans-serif';
-  ctx.fillText('CHRISTMAS UNWRAPPED', width / 2, cardY + cardH - 38);
+  ctx.font = '500 15px "Manrope", system-ui, sans-serif';
+  ctx.fillText('CHRISTMAS UNWRAPPED', width / 2, cardY + cardH - 36);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {

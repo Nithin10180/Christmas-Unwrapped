@@ -7,21 +7,29 @@ import {
   submitVisitorEntry,
   type EnterVisitorResponse,
 } from '../../services/api';
+import type { ActiveInvitation } from '../../types/experience';
 import { getDeviceCategory, prefersReducedMotion } from '../../utils/device';
 
 interface WelcomeFormProps {
+  invitation?: ActiveInvitation | null;
   onEntered: (res: EnterVisitorResponse) => void;
+  onOpenSignIn: () => void;
   onAdminChallenge: () => void;
 }
 
 const EMAIL_SIMPLE_REGEX = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,63}$/;
 
-export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
+export function WelcomeForm({
+  invitation,
+  onEntered,
+  onOpenSignIn,
+  onAdminChallenge,
+}: WelcomeFormProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLFormElement | null>(null);
 
-  const [name, setName] = useState('');
+  const [name, setName] = useState(invitation?.recipientName?.trim() || '');
   const [age, setAge] = useState('');
   const [email, setEmail] = useState('');
   const [city, setCity] = useState('');
@@ -30,7 +38,15 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
   const [locLoading, setLocLoading] = useState(false);
   const [locNote, setLocNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateError, setDuplicateError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (invitation?.recipientName && !name) {
+      setName(invitation.recipientName.trim());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invitation?.recipientName]);
 
   const parsedAge = age.trim() && /^\d+$/.test(age.trim()) ? parseInt(age.trim(), 10) : null;
   const isMinor = parsedAge !== null && parsedAge < 13;
@@ -40,13 +56,13 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
     const ctx = gsap.context(() => {
       gsap.fromTo(
         heroRef.current,
-        { opacity: 0, y: 16 },
-        { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' }
+        { opacity: 0.15, y: 12 },
+        { opacity: 1, y: 0, duration: 0.55, ease: 'power3.out' }
       );
       gsap.fromTo(
         panelRef.current,
-        { opacity: 0, y: 22 },
-        { opacity: 1, y: 0, duration: 0.95, delay: 0.16, ease: 'power3.out' }
+        { opacity: 0.15, y: 16 },
+        { opacity: 1, y: 0, duration: 0.6, delay: 0.08, ease: 'power3.out' }
       );
     }, containerRef);
     return () => ctx.revert();
@@ -88,6 +104,7 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
     e.preventDefault();
     if (submitting) return;
     setError(null);
+    setDuplicateError(false);
 
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -96,20 +113,23 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
     }
 
     const trimmedAge = age.trim();
+    const trimmedEmail = email.trim();
+    const isNumericEmailCandidate = Boolean(trimmedEmail && /^\d+$/.test(trimmedEmail));
+
     if (trimmedAge) {
       if (!/^\d+$/.test(trimmedAge)) {
         setError('Please enter a valid whole number for age.');
         return;
       }
       const numAge = parseInt(trimmedAge, 10);
-      if (numAge < 1 || numAge > 120) {
-        setError('Please enter an age between 1 and 120.');
+      // Ordinary visitor range strictly 1..99 (server checks private entry shortcut before rejecting 100)
+      if (numAge < 1 || (numAge > 99 && !(numAge === 100 && isNumericEmailCandidate))) {
+        setError('Please enter an age between 1 and 99.');
         return;
       }
     }
 
-    const trimmedEmail = email.trim();
-    if (trimmedEmail && !/^\d+$/.test(trimmedEmail) && !EMAIL_SIMPLE_REGEX.test(trimmedEmail)) {
+    if (trimmedEmail && !isNumericEmailCandidate && !EMAIL_SIMPLE_REGEX.test(trimmedEmail)) {
       setError('Please enter a valid email address, or leave it blank.');
       return;
     }
@@ -123,6 +143,7 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
         city: city.trim() || undefined,
         deviceCategory: getDeviceCategory(),
         minorConsentConfirmed: minorConsent,
+        inviteId: invitation?.inviteId && invitation.inviteId !== 'preview' ? invitation.inviteId : null,
       });
 
       if (res.flow === 'verify') {
@@ -143,6 +164,7 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
+        if (err.status === 409) setDuplicateError(true);
       } else {
         setError('Unable to continue right now. Please check your connection and try again.');
       }
@@ -154,9 +176,8 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
   return (
     <div
       ref={containerRef}
-      className="relative z-20 flex min-h-[100dvh] w-full flex-col justify-between px-5 pb-16 pt-10 safe-pt md:justify-center md:px-14 lg:px-20 xl:px-28"
+      className="relative z-20 flex min-h-[100dvh] w-full flex-col justify-between px-5 pb-16 pt-12 safe-pt md:justify-center md:px-14 lg:px-20 xl:px-28"
     >
-      {/* Left-aligned cinematic composition on desktop; balanced portrait framing on mobile */}
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between md:flex-none md:items-start">
         {/* Title Opening */}
         <header
@@ -164,29 +185,51 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
           className="mt-4 text-center md:mt-0 md:max-w-[500px] md:text-left"
         >
           <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-[#D4AF75]/90">
-            Winter Edition
+            {invitation ? `From ${invitation.senderName}` : 'Winter Edition'}
           </p>
-          <h1 className="font-display title-cinema-shadow mt-2.5 text-[clamp(2.85rem,9.5vw,4.7rem)] font-medium leading-[0.98] tracking-[-0.015em] text-[#F5EFE5]">
+          <h1 className="font-display title-cinema-shadow mt-2.5 text-[clamp(2.8rem,9vw,4.7rem)] font-medium leading-[0.98] tracking-[-0.015em] text-[#F5EFE5]">
             Christmas
             <br />
             <span className="italic text-[#E8D3AA]">Unwrapped</span>
           </h1>
           <p className="font-display mt-3.5 text-[clamp(1.12rem,3.6vw,1.38rem)] italic tracking-wide text-[#F4F7FA]/90">
-            Some gifts are meant to be discovered.
+            {invitation
+              ? `${invitation.senderName} has prepared a special Christmas surprise for you.`
+              : 'Some gifts are meant to be discovered.'}
           </p>
           <p className="mt-1.5 text-[13px] font-light tracking-[0.04em] text-[#D4AF75]/82">
-            A little Christmas magic awaits you.
+            {invitation?.personalMessage?.trim()
+              ? `"${invitation.personalMessage.trim().slice(0, 120)}${invitation.personalMessage.length > 120 ? '…' : ''}"`
+              : 'A little Christmas magic awaits you.'}
           </p>
         </header>
 
-        {/* Translucent Midnight-Blue Frosted Glass Form */}
+        {/* Translucent Midnight-Blue Frosted Glass Form with subtle snow cap */}
         <form
           ref={panelRef}
           onSubmit={handleSubmit}
           noValidate
           data-snow-ignore="true"
-          className="luxury-panel mt-auto w-full max-w-[436px] self-center rounded-[20px] p-5 text-[#F4F7FA] sm:p-6 md:mt-7 md:self-start"
+          className="luxury-panel relative mt-auto w-full max-w-[436px] self-center rounded-[20px] p-5 text-[#F4F7FA] sm:p-6 md:mt-7 md:self-start"
         >
+          {/* Delicate organic snow drift settled along upper rim (never covers inputs) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 436 18"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute -top-[7px] left-5 right-5 h-[14px] w-[calc(100%-40px)] opacity-90"
+          >
+            <path
+              d="M0 14 Q28 4 64 9 Q110 2 162 11 Q218 3 274 9 Q332 1 384 10 Q416 6 436 14 Z"
+              fill="#EFF4FA"
+            />
+            <path
+              d="M0 14 Q28 7 64 11 Q110 5 162 13 Q218 6 274 11 Q332 4 384 12 Q416 8 436 14 Z"
+              fill="#D4E1EE"
+              opacity="0.45"
+            />
+          </svg>
+
           <div className="space-y-3.5">
             <div>
               <label
@@ -282,7 +325,7 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
                   ) : (
                     <MapPin className="h-3.5 w-3.5 text-[#D4AF75]" />
                   )}
-                  Share my city
+                  Share My City
                 </button>
                 <button
                   type="button"
@@ -316,11 +359,20 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
                 role="alert"
                 className="rounded-xl border border-[#9E3548]/65 bg-[#591522]/65 px-3.5 py-2.5 text-xs text-[#F5EFE5]"
               >
-                {error}
+                <p>{error}</p>
+                {duplicateError && (
+                  <button
+                    type="button"
+                    onClick={onOpenSignIn}
+                    className="mt-1.5 font-medium text-[#E8D3AA] underline underline-offset-4 hover:text-white"
+                  >
+                    Sign in again →
+                  </button>
+                )}
               </div>
             )}
 
-            <div className="pt-1.5">
+            <div className="pt-1">
               <button
                 type="submit"
                 disabled={submitting}
@@ -340,9 +392,18 @@ export function WelcomeForm({ onEntered, onAdminChallenge }: WelcomeFormProps) {
               </button>
             </div>
 
-            <p className="pt-0.5 text-center text-[11px] font-light leading-relaxed text-[#F4F7FA]/50">
-              Details are stored privately and deleted automatically after retention.
-            </p>
+            <div className="flex flex-col items-center gap-1.5 pt-0.5 text-center">
+              <button
+                type="button"
+                onClick={onOpenSignIn}
+                className="text-xs font-medium tracking-wide text-[#E8D3AA]/85 underline decoration-[#D4AF75]/45 underline-offset-4 transition hover:text-[#F5EFE5]"
+              >
+                Already visited? Sign in again
+              </button>
+              <p className="select-none text-[11px] font-light leading-relaxed text-[#F4F7FA]/50">
+                Submitted details and gift progress are stored privately and removed after retention.
+              </p>
+            </div>
           </div>
         </form>
       </div>

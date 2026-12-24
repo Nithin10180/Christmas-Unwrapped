@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import { GIFT_WRAPPINGS, type GiftId, type GiftWrappingVisual } from '../../config/gifts';
+import type { ExperiencePhase } from '../../types/experience';
 import { prefersReducedMotion } from '../../utils/device';
+import { createNumberTagTexture, createPersonalGiftTagTexture } from './giftTagTextures';
+import { buildSantaSleighRig, type SantaSleighRig } from './santaSleigh';
 import {
   createGoldenMoteTexture,
   createLuxuryEnvMap,
@@ -11,13 +14,16 @@ import {
 } from './textures';
 
 interface GiftCarousel3DProps {
-  openedGifts: GiftId[];
-  spinTarget: { giftId: GiftId; slotIndex: number; requestId: string } | null;
-  unwrapping: boolean;
+  assignedGiftId: GiftId | null;
+  deliveryRunId: number;
+  recipientName: string;
+  senderName: string;
+  skipNonce: number;
+  shakeImpulse: { id: number; strength: number } | null;
+  onPhaseChange: (phase: ExperiencePhase) => void;
   onSpinStart?: (centerX: number, centerY: number) => void;
-  onSpinComplete: (result: { giftId: GiftId; slotIndex: number; requestId: string }) => void;
-  onUnwrapComplete: () => void;
   onGoldenBurst?: (centerX: number, centerY: number) => void;
+  onDeliveryComplete: () => void;
 }
 
 interface GiftAssembly {
@@ -31,12 +37,16 @@ interface GiftAssembly {
   ribbonMat: THREE.MeshStandardMaterial;
   bowGroup: THREE.Group;
   snowCap: THREE.Mesh;
-  sealMesh: THREE.Mesh;
-  innerGlowLight: THREE.PointLight;
+  numberTagMesh: THREE.Mesh;
+  numberTagMat: THREE.MeshStandardMaterial;
+  personalTagMesh: THREE.Mesh;
+  personalTagMat: THREE.MeshStandardMaterial;
   baseAngle: number;
   baseRadius: number;
   lidBaseY: number;
   bowBaseY: number;
+  frontZ: number;
+  bodyHeight: number;
 }
 
 const TOTAL_SLOTS = 10;
@@ -55,14 +65,9 @@ function detectWebGL(): boolean {
   }
 }
 
-/**
- * Builds a single distinctly-proportioned luxury 3D gift box with bevelled lid,
- * crossed satin ribbons, sculpted 4-loop couture bow, snow dusting & antique seal.
- */
 function buildGiftAssembly(
   visual: GiftWrappingVisual,
   snowMat: THREE.MeshStandardMaterial,
-  sealMat: THREE.MeshStandardMaterial,
   texturesToDispose: THREE.Texture[],
   geometriesToDispose: THREE.BufferGeometry[],
   materialsToDispose: THREE.Material[]
@@ -73,6 +78,7 @@ function buildGiftAssembly(
   const lidPad = isRound ? 0.035 : 0.045;
   const ribbonW = Math.min(w, d) * 0.145;
   const ribbonThick = 0.018;
+  const frontZ = (isRound ? w * 0.5 : d * 0.5) + ribbonThick;
 
   const { map, bumpMap } = createWrappingMaps(
     visual.wrapBase,
@@ -80,7 +86,8 @@ function buildGiftAssembly(
     visual.wrapDark,
     visual.texture
   );
-  texturesToDispose.push(map, bumpMap);
+  const numTex = createNumberTagTexture(visual.number);
+  texturesToDispose.push(map, bumpMap, numTex);
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map,
@@ -102,11 +109,25 @@ function buildGiftAssembly(
     roughness: 0.9,
     metalness: 0.05,
   });
-  materialsToDispose.push(bodyMat, lidMat, ribbonMat, darkInsideMat);
+  const numberTagMat = new THREE.MeshStandardMaterial({
+    map: numTex,
+    metalness: 0.45,
+    roughness: 0.28,
+    emissive: new THREE.Color('#9A7840'),
+    emissiveMap: numTex,
+    emissiveIntensity: 0.42,
+  });
+  const personalTagMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    roughness: 0.72,
+    metalness: 0.05,
+    emissive: new THREE.Color('#2B2014'),
+    emissiveIntensity: 0.18,
+  });
+  materialsToDispose.push(bodyMat, lidMat, ribbonMat, darkInsideMat, numberTagMat, personalTagMat);
 
   const root = new THREE.Group();
 
-  // Body
   const bodyGeo = isRound
     ? new THREE.CylinderGeometry(w * 0.5, w * 0.5, h, 36)
     : new THREE.BoxGeometry(w, h, d);
@@ -117,7 +138,6 @@ function buildGiftAssembly(
   bodyMesh.receiveShadow = true;
   root.add(bodyMesh);
 
-  // Subtle dark recessed interior cavity (visible only when lid lifts!)
   const innerGeo = isRound
     ? new THREE.CylinderGeometry(w * 0.44, w * 0.44, 0.03, 28)
     : new THREE.BoxGeometry(w * 0.88, 0.03, d * 0.88);
@@ -126,39 +146,29 @@ function buildGiftAssembly(
   innerPlate.position.y = h + 0.002;
   root.add(innerPlate);
 
-  // Warm gold interior light (intensifies during gift unwrapping!)
-  const innerGlowLight = new THREE.PointLight('#F2CFA0', 0, 5.2, 1.8);
-  innerGlowLight.position.set(0, h + 0.18, 0);
-  root.add(innerGlowLight);
-
-  // Crossed Satin Ribbon Group on Body (slides off gently on unwrapping)
+  // Crossed satin ribbons
   const ribbonGroup = new THREE.Group();
-  if (isRound) {
-    const rBand1 = new THREE.BoxGeometry(w + ribbonThick * 1.9, h + 0.005, ribbonW);
-    const rBand2 = new THREE.BoxGeometry(ribbonW, h + 0.005, w + ribbonThick * 1.9);
-    geometriesToDispose.push(rBand1, rBand2);
-    const m1 = new THREE.Mesh(rBand1, ribbonMat);
-    const m2 = new THREE.Mesh(rBand2, ribbonMat);
-    m1.position.y = h * 0.5;
-    m2.position.y = h * 0.5;
-    m1.castShadow = true;
-    m2.castShadow = true;
-    ribbonGroup.add(m1, m2);
-  } else {
-    const rBandX = new THREE.BoxGeometry(w + ribbonThick * 1.8, h + 0.004, ribbonW);
-    const rBandZ = new THREE.BoxGeometry(ribbonW, h + 0.004, d + ribbonThick * 1.8);
-    geometriesToDispose.push(rBandX, rBandZ);
-    const mX = new THREE.Mesh(rBandX, ribbonMat);
-    const mZ = new THREE.Mesh(rBandZ, ribbonMat);
-    mX.position.y = h * 0.5;
-    mZ.position.y = h * 0.5;
-    mX.castShadow = true;
-    mZ.castShadow = true;
-    ribbonGroup.add(mX, mZ);
-  }
+  const rBandX = new THREE.BoxGeometry(
+    (isRound ? w : w) + ribbonThick * 1.9,
+    h + 0.005,
+    ribbonW
+  );
+  const rBandZ = new THREE.BoxGeometry(
+    ribbonW,
+    h + 0.005,
+    (isRound ? w : d) + ribbonThick * 1.9
+  );
+  geometriesToDispose.push(rBandX, rBandZ);
+  const mX = new THREE.Mesh(rBandX, ribbonMat);
+  const mZ = new THREE.Mesh(rBandZ, ribbonMat);
+  mX.position.y = h * 0.5;
+  mZ.position.y = h * 0.5;
+  mX.castShadow = true;
+  mZ.castShadow = true;
+  ribbonGroup.add(mX, mZ);
   root.add(ribbonGroup);
 
-  // Overhanging Beveled Lid Group
+  // Overhanging lid
   const lidGroup = new THREE.Group();
   const lidBaseY = h - lidH * 0.14;
   lidGroup.position.y = lidBaseY;
@@ -173,9 +183,16 @@ function buildGiftAssembly(
   lidMesh.receiveShadow = true;
   lidGroup.add(lidMesh);
 
-  // Lid ribbon cross straps
-  const lr1Geo = new THREE.BoxGeometry((isRound ? w : w) + lidPad * 2 + ribbonThick * 1.5, lidH + 0.012, ribbonW);
-  const lr2Geo = new THREE.BoxGeometry(ribbonW, lidH + 0.012, (isRound ? w : d) + lidPad * 2 + ribbonThick * 1.5);
+  const lr1Geo = new THREE.BoxGeometry(
+    w + lidPad * 2 + ribbonThick * 1.5,
+    lidH + 0.012,
+    ribbonW
+  );
+  const lr2Geo = new THREE.BoxGeometry(
+    ribbonW,
+    lidH + 0.012,
+    (isRound ? w : d) + lidPad * 2 + ribbonThick * 1.5
+  );
   geometriesToDispose.push(lr1Geo, lr2Geo);
   const lr1 = new THREE.Mesh(lr1Geo, ribbonMat);
   const lr2 = new THREE.Mesh(lr2Geo, ribbonMat);
@@ -183,7 +200,7 @@ function buildGiftAssembly(
   lr2.position.y = lidH * 0.5 + 0.004;
   lidGroup.add(lr1, lr2);
 
-  // Delicate snow cushion resting naturally on lid corner
+  // Snow cushion on lid corner
   const snowGeo = new THREE.SphereGeometry(Math.min(w, d) * 0.24, 14, 10);
   geometriesToDispose.push(snowGeo);
   const snowCap = new THREE.Mesh(snowGeo, snowMat);
@@ -191,10 +208,9 @@ function buildGiftAssembly(
   snowCap.position.set(w * 0.2, lidH + 0.015, d * 0.16);
   snowCap.receiveShadow = true;
   lidGroup.add(snowCap);
-
   root.add(lidGroup);
 
-  // Sculpted 4-loop couture satin bow (separate group so it can gently separate on unwrap!)
+  // Couture 4-loop bow
   const bowGroup = new THREE.Group();
   const bowBaseY = lidBaseY + lidH + 0.012;
   bowGroup.position.y = bowBaseY;
@@ -202,19 +218,20 @@ function buildGiftAssembly(
   const loopRadius = Math.min(w, d) * 0.14;
   const loopGeo = new THREE.TorusGeometry(loopRadius, loopRadius * 0.34, 10, 20);
   geometriesToDispose.push(loopGeo);
-  const loopAngles = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
-  loopAngles.forEach((ang, idx) => {
+  [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((ang, idx) => {
     const loop = new THREE.Mesh(loopGeo, ribbonMat);
-    const tilt = idx % 2 === 0 ? 0.45 : 0.6;
     loop.scale.set(1.38, 0.72, 0.58);
-    loop.position.set(Math.cos(ang) * loopRadius * 1.15, loopRadius * 0.52, Math.sin(ang) * loopRadius * 1.15);
+    loop.position.set(
+      Math.cos(ang) * loopRadius * 1.15,
+      loopRadius * 0.52,
+      Math.sin(ang) * loopRadius * 1.15
+    );
     loop.rotation.y = -ang;
-    loop.rotation.z = tilt;
+    loop.rotation.z = idx % 2 === 0 ? 0.45 : 0.6;
     loop.castShadow = true;
     bowGroup.add(loop);
   });
 
-  // Bow center satin knot
   const knotGeo = new THREE.SphereGeometry(loopRadius * 0.48, 12, 10);
   geometriesToDispose.push(knotGeo);
   const knot = new THREE.Mesh(knotGeo, ribbonMat);
@@ -222,7 +239,6 @@ function buildGiftAssembly(
   knot.position.y = loopRadius * 0.45;
   bowGroup.add(knot);
 
-  // Draped ribbon tails over front corner
   const tailGeo = new THREE.BoxGeometry(ribbonW * 0.72, 0.014, loopRadius * 2.1);
   geometriesToDispose.push(tailGeo);
   [-1, 1].forEach((side) => {
@@ -232,17 +248,25 @@ function buildGiftAssembly(
     tail.rotation.x = 0.2;
     bowGroup.add(tail);
   });
-
   root.add(bowGroup);
 
-  // Discreet antique-gold wax seal pin indicating already-opened status in current cycle
-  const sealGeo = new THREE.CylinderGeometry(0.085, 0.09, 0.024, 18);
-  geometriesToDispose.push(sealGeo);
-  const sealMesh = new THREE.Mesh(sealGeo, sealMat);
-  sealMesh.rotation.x = Math.PI * 0.5;
-  sealMesh.position.set(0, h * 0.55, (isRound ? w * 0.5 : d * 0.5) + 0.026);
-  sealMesh.visible = false;
-  root.add(sealMesh);
+  // Crisp brushed champagne-gold hanging metallic number tag ("01".."10")
+  const tagGeo = new THREE.BoxGeometry(0.26, 0.32, 0.022);
+  geometriesToDispose.push(tagGeo);
+  const numberTagMesh = new THREE.Mesh(tagGeo, numberTagMat);
+  numberTagMesh.position.set(0.0, h * 0.38, frontZ + 0.016);
+  numberTagMesh.rotation.z = visual.slotIndex % 2 === 0 ? 0.03 : -0.03;
+  numberTagMesh.castShadow = true;
+  root.add(numberTagMesh);
+
+  // Ivory handwritten delivery gift tag ("To: ... / From: ...") cleanly offset above-right so it never covers NO. XX
+  const pTagGeo = new THREE.BoxGeometry(0.56, 0.28, 0.018);
+  geometriesToDispose.push(pTagGeo);
+  const personalTagMesh = new THREE.Mesh(pTagGeo, personalTagMat);
+  personalTagMesh.position.set(w * 0.42, h * 0.9, frontZ + 0.048);
+  personalTagMesh.rotation.z = -0.1;
+  personalTagMesh.visible = false;
+  root.add(personalTagMesh);
 
   return {
     visual,
@@ -255,20 +279,25 @@ function buildGiftAssembly(
     ribbonMat,
     bowGroup,
     snowCap,
-    sealMesh,
-    innerGlowLight,
+    numberTagMesh,
+    numberTagMat,
+    personalTagMesh,
+    personalTagMat,
     baseAngle: visual.slotIndex * SLOT_STEP_RAD,
     baseRadius: CAROUSEL_RADIUS,
     lidBaseY,
     bowBaseY,
+    frontZ,
+    bodyHeight: h,
   };
 }
 
-/**
- * Creates a realistic fluted alpine fir bough tier geometry with organic branch
- * tips and vertex-colored deep forest interior -> frosted snow-dusted outer tips.
- */
-function createOrganicFirTierGeometry(radius: number, height: number, branchCount: number, seed: number): THREE.BufferGeometry {
+function createOrganicFirTierGeometry(
+  radius: number,
+  height: number,
+  branchCount: number,
+  seed: number
+): THREE.BufferGeometry {
   const geo = new THREE.ConeGeometry(radius, height, branchCount * 2, 4, false);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
@@ -283,7 +312,7 @@ function createOrganicFirTierGeometry(radius: number, height: number, branchCoun
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const r = Math.hypot(x, z);
-    const normH = (y + height * 0.5) / height; // 0 = bottom, 1 = apex
+    const normH = (y + height * 0.5) / height;
 
     if (r > 0.02) {
       const ang = Math.atan2(z, x);
@@ -293,11 +322,11 @@ function createOrganicFirTierGeometry(radius: number, height: number, branchCoun
       const scale = irregularity + skirtFlare;
       pos.setX(i, x * scale);
       pos.setZ(i, z * scale);
-      // Slight graceful downward droop at outer branch tips
       pos.setY(i, y - (1 - normH) * flute * 0.09);
 
       tmpColor.copy(deepPine).lerp(outerPine, 0.35 + normH * 0.45);
-      const snowMix = Math.pow(flute, 2.2) * (0.18 + normH * 0.32) * (normH > 0.22 ? 1 : 0.45);
+      const snowMix =
+        Math.pow(flute, 2.2) * (0.18 + normH * 0.32) * (normH > 0.22 ? 1 : 0.45);
       tmpColor.lerp(snowTip, Math.min(0.68, snowMix));
     } else {
       tmpColor.copy(outerPine).lerp(snowTip, normH > 0.8 ? 0.35 : 0.08);
@@ -313,15 +342,14 @@ function createOrganicFirTierGeometry(radius: number, height: number, branchCoun
   return geo;
 }
 
-/**
- * Builds an understated, realistic alpine evergreen centerpiece Christmas tree
- * with organic fluted snow-dusted fir tiers, micro champagne fairy lights & burgundy/gold baubles.
- */
 function buildCenterpieceTree(
-  _snowMat: THREE.MeshStandardMaterial,
   geometriesToDispose: THREE.BufferGeometry[],
   materialsToDispose: THREE.Material[]
-): { group: THREE.Group; innerTreeLight: THREE.PointLight; fairyMat: THREE.MeshStandardMaterial } {
+): {
+  group: THREE.Group;
+  innerTreeLight: THREE.PointLight;
+  fairyMat: THREE.MeshStandardMaterial;
+} {
   const group = new THREE.Group();
 
   const barkMat = new THREE.MeshStandardMaterial({ color: '#281C15', roughness: 0.96 });
@@ -329,10 +357,17 @@ function buildCenterpieceTree(
     vertexColors: true,
     roughness: 0.86,
     metalness: 0.04,
-    flatShading: false,
   });
-  const goldOrnMat = new THREE.MeshStandardMaterial({ color: '#D4AF75', metalness: 0.88, roughness: 0.22 });
-  const burgOrnMat = new THREE.MeshStandardMaterial({ color: '#6E1828', metalness: 0.55, roughness: 0.24 });
+  const goldOrnMat = new THREE.MeshStandardMaterial({
+    color: '#D4AF75',
+    metalness: 0.88,
+    roughness: 0.22,
+  });
+  const burgOrnMat = new THREE.MeshStandardMaterial({
+    color: '#6E1828',
+    metalness: 0.55,
+    roughness: 0.24,
+  });
   const fairyMat = new THREE.MeshStandardMaterial({
     color: '#FFF1CF',
     emissive: '#E5BF78',
@@ -341,7 +376,6 @@ function buildCenterpieceTree(
   });
   materialsToDispose.push(barkMat, firMat, goldOrnMat, burgOrnMat, fairyMat);
 
-  // Trunk
   const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.0, 12);
   geometriesToDispose.push(trunkGeo);
   const trunk = new THREE.Mesh(trunkGeo, barkMat);
@@ -349,7 +383,6 @@ function buildCenterpieceTree(
   trunk.castShadow = true;
   group.add(trunk);
 
-  // 8 sculpted organic fluted snow-dusted alpine fir tiers
   const tiers = [
     { y: 0.92, r: 1.44, h: 0.92, b: 14 },
     { y: 1.38, r: 1.24, h: 0.88, b: 13 },
@@ -372,7 +405,6 @@ function buildCenterpieceTree(
     group.add(cone);
   });
 
-  // Instanced warm champagne micro fairy lights spiraling elegantly up the tree
   const lightCount = 92;
   const bulbGeo = new THREE.SphereGeometry(0.028, 8, 8);
   geometriesToDispose.push(bulbGeo);
@@ -381,7 +413,7 @@ function buildCenterpieceTree(
   for (let i = 0; i < lightCount; i++) {
     const u = i / (lightCount - 1);
     const y = 0.65 + u * 2.86;
-    const rad = (1.36 * (1 - u * 0.85)) + 0.04;
+    const rad = 1.36 * (1 - u * 0.85) + 0.04;
     const ang = u * Math.PI * 13.5 + (i % 3) * 0.22;
     dummy.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
     const sc = 0.78 + (i % 4) * 0.14;
@@ -392,22 +424,19 @@ function buildCenterpieceTree(
   bulbs.instanceMatrix.needsUpdate = true;
   group.add(bulbs);
 
-  // Understated matte gold & deep burgundy glass baubles
   const ornGeo = new THREE.SphereGeometry(0.072, 12, 12);
   geometriesToDispose.push(ornGeo);
-  const ornCount = 24;
-  for (let i = 0; i < ornCount; i++) {
-    const u = (i + 0.5) / ornCount;
+  for (let i = 0; i < 24; i++) {
+    const u = (i + 0.5) / 24;
     const y = 0.75 + u * 2.28;
     const rad = 1.24 * (1 - u * 0.78) + 0.04;
-    const ang = i * 2.399; // golden angle spacing
+    const ang = i * 2.399;
     const m = new THREE.Mesh(ornGeo, i % 2 === 0 ? goldOrnMat : burgOrnMat);
     m.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
     m.castShadow = true;
     group.add(m);
   }
 
-  // Sculpted sleek champagne-brass star finial (never a bulky cartoon star!)
   const starGroup = new THREE.Group();
   starGroup.position.y = 3.74;
   const barVGeo = new THREE.OctahedronGeometry(0.11, 0);
@@ -433,20 +462,69 @@ function buildCenterpieceTree(
   return { group, innerTreeLight, fairyMat };
 }
 
+/**
+ * Helper to move the Santa sleigh gracefully along a CatmullRomCurve3 while keeping
+ * pitch natural & serene (never nose-diving vertically!).
+ */
+function positionOnCurve(
+  rig: THREE.Object3D,
+  curve: THREE.CatmullRomCurve3,
+  t: number,
+  bankAngle = 0
+) {
+  const clamped = Math.max(0, Math.min(1, t));
+  const pos = curve.getPointAt(clamped);
+  const ahead = curve.getPointAt(Math.min(1, clamped + 0.02));
+  const behind = curve.getPointAt(Math.max(0, clamped - 0.02));
+  const dir = ahead.clone().sub(behind);
+  if (dir.lengthSq() > 0.00001) {
+    // Damp vertical pitch so the sleigh always glides majestically & horizontally
+    dir.y *= 0.22;
+    const target = pos.clone().add(dir);
+    rig.position.copy(pos);
+    rig.up.set(0, 1, 0);
+    rig.lookAt(target);
+    rig.rotateZ(bankAngle * 0.5);
+  } else {
+    rig.position.copy(pos);
+  }
+}
+
 export function GiftCarousel3D({
-  openedGifts,
-  spinTarget,
-  unwrapping,
+  assignedGiftId,
+  deliveryRunId,
+  recipientName,
+  senderName,
+  skipNonce,
+  shakeImpulse,
+  onPhaseChange,
   onSpinStart,
-  onSpinComplete,
-  onUnwrapComplete,
   onGoldenBurst,
+  onDeliveryComplete,
 }: GiftCarousel3DProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [webglOk, setWebglOk] = useState(true);
-  const openedSet = useMemo(() => new Set(openedGifts), [openedGifts]);
 
-  // Refs synced to Three.js animation loop without React re-renders
+  const assignedVisual = useMemo(
+    () => (assignedGiftId ? GIFT_WRAPPINGS.find((g) => g.id === assignedGiftId) ?? null : null),
+    [assignedGiftId]
+  );
+
+  const callbacksRef = useRef({
+    onPhaseChange,
+    onSpinStart,
+    onGoldenBurst,
+    onDeliveryComplete,
+  });
+  useEffect(() => {
+    callbacksRef.current = { onPhaseChange, onSpinStart, onGoldenBurst, onDeliveryComplete };
+  }, [onPhaseChange, onSpinStart, onGoldenBurst, onDeliveryComplete]);
+
+  const propsRef = useRef({ recipientName, senderName });
+  useEffect(() => {
+    propsRef.current = { recipientName, senderName };
+  }, [recipientName, senderName]);
+
   const sceneCtxRef = useRef<{
     renderer: THREE.WebGLRenderer;
     scene: THREE.Scene;
@@ -454,38 +532,72 @@ export function GiftCarousel3D({
     turntable: THREE.Group;
     tree: { group: THREE.Group; innerTreeLight: THREE.PointLight; fairyMat: THREE.MeshStandardMaterial };
     gifts: GiftAssembly[];
+    santa: SantaSleighRig;
     frontSpot: THREE.SpotLight;
+    revealLight: THREE.PointLight;
     motePoints: THREE.Points;
     motePositions: Float32Array;
     moteVelocities: Float32Array;
     moteMat: THREE.PointsMaterial;
     motesActive: boolean;
-    moteOrigin: THREE.Vector3;
     rotY: number;
     velocityY: number;
-    isSpinning: boolean;
-    isUnwrapping: boolean;
+    isAnimatingDelivery: boolean;
     dragActive: boolean;
-    unwrappedGift: GiftAssembly | null;
-    handledSpinId: string | null;
-    handledUnwrapId: string | null;
+    santaWave: number;
+    santaGallopSpeed: number;
+    ambientActive: boolean;
+    ambientCurve: THREE.CatmullRomCurve3 | null;
+    ambientProgress: number;
+    ambientDuration: number;
+    nextAmbientTimer: number;
+    activeTimeline: gsap.core.Timeline | null;
+    activeGift: GiftAssembly | null;
+    activePersonalTex: THREE.CanvasTexture | null;
+    handledRunId: number;
+    handledSkipNonce: number;
+    handledShakeId: number;
   } | null>(null);
 
-  const callbacksRef = useRef({ onSpinStart, onSpinComplete, onUnwrapComplete, onGoldenBurst });
-  useEffect(() => {
-    callbacksRef.current = { onSpinStart, onSpinComplete, onUnwrapComplete, onGoldenBurst };
-  }, [onSpinStart, onSpinComplete, onUnwrapComplete, onGoldenBurst]);
-
-  // Sync opened wax-seal badges on the 3D gift boxes
-  useEffect(() => {
-    const ctx = sceneCtxRef.current;
-    if (!ctx) return;
+  const resetGiftToSlot = (ctx: NonNullable<typeof sceneCtxRef.current>) => {
+    if (ctx.activeGift) {
+      const g = ctx.activeGift;
+      ctx.turntable.attach(g.root);
+      const ang = g.baseAngle;
+      g.root.position.set(Math.sin(ang) * g.baseRadius, 0.04, Math.cos(ang) * g.baseRadius);
+      g.root.rotation.set(0, ang, 0);
+      g.root.scale.set(1, 1, 1);
+      g.lidGroup.position.set(0, g.lidBaseY, 0);
+      g.lidGroup.rotation.set(0, 0, 0);
+      g.ribbonGroup.position.set(0, 0, 0);
+      g.ribbonGroup.scale.set(1, 1, 1);
+      g.bowGroup.position.set(0, g.bowBaseY, 0);
+      g.bowGroup.scale.set(1, 1, 1);
+      g.personalTagMesh.visible = false;
+      ctx.activeGift = null;
+    }
+    ctx.revealLight.intensity = 0;
+    if (ctx.activePersonalTex) {
+      ctx.activePersonalTex.dispose();
+      ctx.activePersonalTex = null;
+    }
     ctx.gifts.forEach((g) => {
-      g.sealMesh.visible = openedSet.has(g.visual.id);
+      g.snowCap.scale.set(1.25, 0.24, 0.9);
+      g.bodyMat.envMapIntensity = g.visual.metalness > 0.4 ? 1.35 : 0.72;
+      g.lidMat.envMapIntensity = g.visual.metalness > 0.4 ? 1.35 : 0.72;
+      g.ribbonMat.envMapIntensity = 1.25;
+      g.numberTagMat.emissiveIntensity = 0.42;
     });
-  }, [openedSet]);
+    ctx.turntable.position.set(0, 0, 0);
+    ctx.tree.innerTreeLight.intensity = 2.4;
+    ctx.frontSpot.intensity = 24;
+    ctx.moteMat.opacity = 0;
+    ctx.motesActive = false;
+    ctx.santa.root.visible = false;
+    ctx.santaWave = 0;
+  };
 
-  // Initialize Three.js PBR 3D scene once
+  // Initialize Three.js PBR scene + Santa Claus & 4 reindeer once
   useEffect(() => {
     if (!detectWebGL()) {
       setWebglOk(false);
@@ -510,7 +622,7 @@ export function GiftCarousel3D({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.6 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.55 : 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -527,12 +639,11 @@ export function GiftCarousel3D({
     scene.environment = envMap;
     texturesToDispose.push(envMap);
 
-    const camera = new THREE.PerspectiveCamera(isMobile ? 42 : 36, width / height, 0.1, 60);
-    camera.position.set(0, isMobile ? 2.85 : 2.65, isMobile ? 12.1 : 10.25);
+    const camera = new THREE.PerspectiveCamera(isMobile ? 42 : 36, width / height, 0.1, 75);
+    camera.position.set(0, isMobile ? 2.9 : 2.7, isMobile ? 12.2 : 10.35);
     camera.lookAt(0, 1.05, 0);
 
-    // Cinematic 3-point winter lighting
-    const hemi = new THREE.HemisphereLight('#8CB2DC', '#0C1524', 0.85);
+    const hemi = new THREE.HemisphereLight('#8CB2DC', '#0C1524', 0.88);
     scene.add(hemi);
 
     const moonKey = new THREE.DirectionalLight('#C8DCF2', 1.25);
@@ -540,7 +651,7 @@ export function GiftCarousel3D({
     moonKey.castShadow = true;
     moonKey.shadow.mapSize.set(isMobile ? 512 : 1024, isMobile ? 512 : 1024);
     moonKey.shadow.camera.near = 2;
-    moonKey.shadow.camera.far = 22;
+    moonKey.shadow.camera.far = 24;
     const sBound = 4.6;
     moonKey.shadow.camera.left = -sBound;
     moonKey.shadow.camera.right = sBound;
@@ -549,20 +660,21 @@ export function GiftCarousel3D({
     moonKey.shadow.bias = -0.0005;
     scene.add(moonKey);
 
-    // Warm champagne front spotlight highlighting the front-center gift!
-    // (Single shadow pass on moonKey keeps Android smartphones silky smooth.)
-    const frontSpot = new THREE.SpotLight('#F3D9A4', 24, 22, Math.PI * 0.24, 0.65, 1.35);
-    frontSpot.position.set(0.6, 5.2, 6.4);
+    const frontSpot = new THREE.SpotLight('#F3D9A4', 24, 24, Math.PI * 0.25, 0.65, 1.35);
+    frontSpot.position.set(0.6, 5.2, 6.6);
     frontSpot.target.position.set(0, 0.65, CAROUSEL_RADIUS);
     frontSpot.castShadow = false;
     scene.add(frontSpot, frontSpot.target);
 
-    // Subtle cool rim backlight outlining silhouettes against the winter night
-    const rimBack = new THREE.DirectionalLight('#6A98CC', 0.82);
+    // Single shared interior golden reveal light (10x lighter on mobile GPUs than 10 per-box PointLights!)
+    const revealLight = new THREE.PointLight('#F2CFA0', 0, 6.5, 1.6);
+    revealLight.position.set(0, 1.4, CAROUSEL_RADIUS);
+    scene.add(revealLight);
+
+    const rimBack = new THREE.DirectionalLight('#6A98CC', 0.85);
     rimBack.position.set(-4.5, 3.6, -6.5);
     scene.add(rimBack);
 
-    // Turntable platform
     const turntable = new THREE.Group();
     scene.add(turntable);
 
@@ -589,16 +701,8 @@ export function GiftCarousel3D({
       roughness: 0.24,
       envMapIntensity: 1.4,
     });
-    const sealMat = new THREE.MeshStandardMaterial({
-      color: '#D4AF75',
-      metalness: 0.86,
-      roughness: 0.22,
-      emissive: '#6E4C1B',
-      emissiveIntensity: 0.28,
-    });
-    materialsToDispose.push(snowMat, plinthMat, brassTrimMat, sealMat);
+    materialsToDispose.push(snowMat, plinthMat, brassTrimMat);
 
-    // Dark beveled stone/metal circular stage base
     const baseGeo = new THREE.CylinderGeometry(3.68, 3.92, 0.36, 64);
     const snowTopGeo = new THREE.CylinderGeometry(3.62, 3.65, 0.14, 64);
     const brassRingTopGeo = new THREE.TorusGeometry(3.65, 0.036, 12, 80);
@@ -619,17 +723,14 @@ export function GiftCarousel3D({
     brassRingBot.position.y = -0.34;
     turntable.add(baseMesh, snowTop, brassRingTop, brassRingBot);
 
-    // Centerpiece Christmas tree
-    const tree = buildCenterpieceTree(snowMat, geometriesToDispose, materialsToDispose);
+    const tree = buildCenterpieceTree(geometriesToDispose, materialsToDispose);
     tree.group.position.y = 0.04;
     turntable.add(tree.group);
 
-    // Exact 10 luxury gifts arranged radially at 36° intervals
     const gifts: GiftAssembly[] = GIFT_WRAPPINGS.map((visual) => {
       const assembly = buildGiftAssembly(
         visual,
         snowMat,
-        sealMat,
         texturesToDispose,
         geometriesToDispose,
         materialsToDispose
@@ -641,24 +742,28 @@ export function GiftCarousel3D({
         Math.cos(ang) * CAROUSEL_RADIUS
       );
       assembly.root.rotation.y = ang;
-      assembly.sealMesh.visible = openedSet.has(visual.id);
       turntable.add(assembly.root);
       return assembly;
     });
 
-    // Subtle rising golden motes for unwrapping sequence
+    const moteTex = createGoldenMoteTexture();
+    texturesToDispose.push(moteTex);
+
+    // Original procedural 3D Santa Claus, sleigh, gift sack & 4 articulated reindeer
+    const santa = buildSantaSleighRig(moteTex);
+    santa.root.visible = false;
+    santa.root.scale.setScalar(0.68);
+    scene.add(santa.root);
+
+    // Golden reveal motes
     const moteCount = 65;
     const motePositions = new Float32Array(moteCount * 3);
     const moteVelocities = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePositions[i * 3] = 0;
       motePositions[i * 3 + 1] = -20;
-      motePositions[i * 3 + 2] = 0;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-    const moteTex = createGoldenMoteTexture();
-    texturesToDispose.push(moteTex);
     geometriesToDispose.push(moteGeo);
     const moteMat = new THREE.PointsMaterial({
       map: moteTex,
@@ -679,36 +784,46 @@ export function GiftCarousel3D({
       turntable,
       tree,
       gifts,
+      santa,
       frontSpot,
+      revealLight,
       motePoints,
       motePositions,
       moteVelocities,
       moteMat,
       motesActive: false,
-      moteOrigin: new THREE.Vector3(0, 1.3, 4.4),
       rotY: 0,
       velocityY: 0,
-      isSpinning: false,
-      isUnwrapping: false,
+      isAnimatingDelivery: false,
       dragActive: false,
-      unwrappedGift: null as GiftAssembly | null,
-      handledSpinId: null as string | null,
-      handledUnwrapId: null as string | null,
+      santaWave: 0,
+      santaGallopSpeed: 8.5,
+      ambientActive: false,
+      ambientCurve: null as THREE.CatmullRomCurve3 | null,
+      ambientProgress: 0,
+      ambientDuration: 11,
+      nextAmbientTimer: 35 + Math.random() * 30, // 35–65s ambient flights
+      activeTimeline: null as gsap.core.Timeline | null,
+      activeGift: null as GiftAssembly | null,
+      activePersonalTex: null as THREE.CanvasTexture | null,
+      handledRunId: 0,
+      handledSkipNonce: 0,
+      handledShakeId: 0,
     };
     sceneCtxRef.current = ctxObj;
 
-    // Direct touch/mouse drag exploration (never influences backend selection!)
+    // Gentle manual carousel orbit before claiming (never changes winning selection!)
     let lastDragX = 0;
     let lastDragTs = 0;
     const onPointerDown = (e: PointerEvent) => {
-      if (ctxObj.isSpinning || ctxObj.isUnwrapping) return;
+      if (ctxObj.isAnimatingDelivery) return;
       ctxObj.dragActive = true;
       lastDragX = e.clientX;
       lastDragTs = performance.now();
       ctxObj.velocityY = 0;
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!ctxObj.dragActive || ctxObj.isSpinning || ctxObj.isUnwrapping) return;
+      if (!ctxObj.dragActive || ctxObj.isAnimatingDelivery) return;
       const now = performance.now();
       const dx = e.clientX - lastDragX;
       const dt = Math.max(8, now - lastDragTs) / 1000;
@@ -737,10 +852,10 @@ export function GiftCarousel3D({
       const mob = window.innerWidth < 768;
       camera.aspect = nw / nh;
       camera.fov = mob ? 42 : 36;
-      camera.position.set(0, mob ? 2.85 : 2.65, mob ? 12.1 : 10.25);
+      camera.position.set(0, mob ? 2.9 : 2.7, mob ? 12.2 : 10.35);
       camera.lookAt(0, 1.05, 0);
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mob ? 1.6 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mob ? 1.55 : 2));
       renderer.setSize(nw, nh);
     };
     window.addEventListener('resize', onResize);
@@ -765,23 +880,55 @@ export function GiftCarousel3D({
       lastTs = ts;
       elapsed += dt;
 
-      // Subtle living ambient idle breathing on tree lights
       tree.fairyMat.emissiveIntensity = 1.45 + Math.sin(elapsed * 1.8) * 0.22;
 
-      if (!ctxObj.isSpinning && !ctxObj.isUnwrapping) {
+      if (!ctxObj.isAnimatingDelivery) {
         if (!ctxObj.dragActive) {
           if (Math.abs(ctxObj.velocityY) > 0.002) {
             ctxObj.rotY += ctxObj.velocityY * dt;
             ctxObj.velocityY *= Math.pow(0.18, dt);
           } else if (!prefersReducedMotion()) {
-            // Very serene slow showcase orbit
             ctxObj.rotY += dt * 0.11;
           }
         }
         turntable.rotation.y = ctxObj.rotY;
+
+        // Occasional subtle ambient Santa flights high across distant sky (35–70s intervals)
+        if (!prefersReducedMotion()) {
+          if (ctxObj.ambientActive && ctxObj.ambientCurve) {
+            ctxObj.ambientProgress += dt / ctxObj.ambientDuration;
+            if (ctxObj.ambientProgress >= 1) {
+              ctxObj.ambientActive = false;
+              ctxObj.santa.root.visible = false;
+              ctxObj.nextAmbientTimer = 35 + Math.random() * 35;
+            } else {
+              positionOnCurve(ctxObj.santa.root, ctxObj.ambientCurve, ctxObj.ambientProgress, 0.06);
+              ctxObj.santa.updateAnimation(elapsed, 0, 7.6);
+            }
+          } else {
+            ctxObj.nextAmbientTimer -= dt;
+            if (ctxObj.nextAmbientTimer <= 0) {
+              const dir = Math.random() > 0.5 ? 1 : -1;
+              const alt = 5.4 + Math.random() * 1.8;
+              ctxObj.ambientCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-16 * dir, alt - 0.8, -14),
+                new THREE.Vector3(-6 * dir, alt + 0.5, -11.5),
+                new THREE.Vector3(6 * dir, alt + 0.2, -12.5),
+                new THREE.Vector3(16 * dir, alt + 1.0, -15),
+              ]);
+              ctxObj.santa.root.scale.setScalar(0.38);
+              ctxObj.santa.root.visible = true;
+              ctxObj.ambientProgress = 0;
+              ctxObj.ambientDuration = 10 + Math.random() * 4;
+              ctxObj.ambientActive = true;
+            }
+          }
+        }
+      } else {
+        // Active cinematic delivery Santa rig update
+        ctxObj.santa.updateAnimation(elapsed, ctxObj.santaWave, ctxObj.santaGallopSpeed);
       }
 
-      // Animate rising golden motes during gift unwrapping
       if (ctxObj.motesActive) {
         const attr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
         for (let i = 0; i < moteCount; i++) {
@@ -800,12 +947,15 @@ export function GiftCarousel3D({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      ctxObj.activeTimeline?.kill();
+      if (ctxObj.activePersonalTex) ctxObj.activePersonalTex.dispose();
       domEl.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVis);
+      santa.dispose();
       geometriesToDispose.forEach((g) => g.dispose());
       materialsToDispose.forEach((m) => m.dispose());
       texturesToDispose.forEach((t) => t.dispose());
@@ -816,15 +966,61 @@ export function GiftCarousel3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Trigger precision 3D carousel spin when backend returns winning gift
+  // Gentle branch & gift shake reaction when a thrown snowball hits the carousel area
   useEffect(() => {
     const ctx = sceneCtxRef.current;
-    if (!ctx || !spinTarget || unwrapping) return;
-    if (ctx.handledSpinId === spinTarget.requestId) return;
-    ctx.handledSpinId = spinTarget.requestId;
-    ctx.isSpinning = true;
+    if (!ctx || !shakeImpulse || shakeImpulse.id === ctx.handledShakeId) return;
+    ctx.handledShakeId = shakeImpulse.id;
+    const amp = Math.min(0.06, 0.025 + shakeImpulse.strength * 0.008);
+    gsap.fromTo(
+      ctx.tree.group.rotation,
+      { z: amp },
+      { z: 0, duration: 0.75, ease: 'elastic.out(1, 0.35)' }
+    );
+    gsap.fromTo(
+      ctx.tree.innerTreeLight,
+      { intensity: 3.6 },
+      { intensity: ctx.isAnimatingDelivery ? 3.8 : 2.4, duration: 0.8 }
+    );
+  }, [shakeImpulse]);
+
+  // Handle Skip Animation safely (never changes winning gift!)
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx || skipNonce === 0 || skipNonce === ctx.handledSkipNonce) return;
+    ctx.handledSkipNonce = skipNonce;
+    if (!ctx.isAnimatingDelivery || !assignedVisual) return;
+
+    ctx.activeTimeline?.kill();
+    ctx.activeTimeline = null;
+    ctx.santa.root.visible = false;
+    ctx.ambientActive = false;
+    ctx.santaWave = 0;
+    ctx.motesActive = false;
+    ctx.moteMat.opacity = 0;
+    callbacksRef.current.onPhaseChange('GIFT_REVEALED');
+    callbacksRef.current.onDeliveryComplete();
+  }, [skipNonce, assignedVisual]);
+
+  // Coordinated Master GSAP Delivery Timeline:
+  // Spin -> Santa arrives DURING rotation -> Winning gift stops front-center (closed) ->
+  // Santa delivers same numbered gift w/ To/From tag -> Santa waves & exits skyward ->
+  // ONLY THEN gift unwraps -> Greeting reveals!
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx || deliveryRunId === 0 || !assignedVisual) return;
+    if (ctx.handledRunId === deliveryRunId) return;
+    ctx.handledRunId = deliveryRunId;
+
+    ctx.activeTimeline?.kill();
+    ctx.ambientActive = false;
+    resetGiftToSlot(ctx);
+    ctx.isAnimatingDelivery = true;
     ctx.velocityY = 0;
     gsap.ticker.lagSmoothing(0);
+
+    const gift = ctx.gifts.find((g) => g.visual.id === assignedVisual.id) ?? ctx.gifts[0];
+    ctx.activeGift = gift;
 
     const hostRect = hostRef.current?.getBoundingClientRect();
     if (hostRect && callbacksRef.current.onSpinStart) {
@@ -834,203 +1030,267 @@ export function GiftCarousel3D({
       );
     }
 
-    // Gently shake loose snow caps on gifts & illuminate tree slightly
-    ctx.gifts.forEach((g) => {
-      gsap.to(g.snowCap.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.55, ease: 'power2.in' });
-    });
-    gsap.to(ctx.tree.innerTreeLight, { intensity: 4.0, duration: 0.7, ease: 'power2.out' });
+    // Prepare handwritten delivery tag for Santa's presentation
+    const pTex = createPersonalGiftTagTexture(
+      propsRef.current.recipientName,
+      propsRef.current.senderName,
+      gift.visual.number
+    );
+    ctx.activePersonalTex = pTex;
+    gift.personalTagMat.map = pTex;
+    gift.personalTagMat.needsUpdate = true;
+    gift.personalTagMesh.visible = false;
 
-    // Compute exact angle bringing slotIndex to front-center (+Z)
+    const reduced = prefersReducedMotion();
     const twoPi = Math.PI * 2;
-    const targetMod = (((-spinTarget.slotIndex * SLOT_STEP_RAD) % twoPi) + twoPi) % twoPi;
+    const targetMod = (((-gift.visual.slotIndex * SLOT_STEP_RAD) % twoPi) + twoPi) % twoPi;
     const currentMod = ((ctx.rotY % twoPi) + twoPi) % twoPi;
     const delta = ((targetMod - currentMod) + twoPi) % twoPi;
-    const reduced = prefersReducedMotion();
     const revolutions = reduced ? 1 : 3;
     const finalRotY = ctx.rotY + revolutions * twoPi + delta;
 
-    const proxy = { rot: ctx.rotY };
-    gsap.to(proxy, {
-      rot: finalRotY,
-      duration: reduced ? 1.0 : 4.5,
-      ease: reduced ? 'power2.out' : 'power3.inOut',
-      onUpdate: () => {
-        ctx.rotY = proxy.rot;
-        ctx.turntable.rotation.y = proxy.rot;
+    // Flight splines: graceful horizontal glides behind/around tree & cleanly level hover beside gift!
+    const approachCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-12.5, 4.9, -11.5),
+      new THREE.Vector3(-5.2, 3.6, -6.5),
+      new THREE.Vector3(4.6, 2.9, -3.2),
+      new THREE.Vector3(1.8, 2.45, 2.3),
+      new THREE.Vector3(-2.35, 2.2, 2.7),
+      new THREE.Vector3(-2.75, 2.15, 2.95),
+    ]);
+    const departCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.75, 2.15, 2.95),
+      new THREE.Vector3(-0.3, 2.55, 2.9),
+      new THREE.Vector3(4.6, 3.65, -0.5),
+      new THREE.Vector3(12.2, 5.4, -9.5),
+    ]);
+
+    const rotProxy = { rot: ctx.rotY };
+    const approachProxy = { t: 0 };
+    const departProxy = { t: 0 };
+    const isMob = window.innerWidth < 768;
+
+    const tl = gsap.timeline();
+    ctx.activeTimeline = tl;
+
+    // Phase: SPINNING (0s)
+    tl.call(() => callbacksRef.current.onPhaseChange('SPINNING'), [], 0);
+
+    // Shake snow loose & brighten tree
+    ctx.gifts.forEach((g) => {
+      tl.to(
+        g.snowCap.scale,
+        { x: 0.01, y: 0.01, z: 0.01, duration: reduced ? 0.3 : 0.65, ease: 'power2.in' },
+        0
+      );
+    });
+    tl.to(ctx.tree.innerTreeLight, { intensity: 4.1, duration: 0.8, ease: 'power2.out' }, 0);
+
+    // Carousel rotation (runs across SPINNING + SANTA_APPROACHING!)
+    const spinDur = reduced ? 1.4 : 6.4;
+    tl.to(
+      rotProxy,
+      {
+        rot: finalRotY,
+        duration: spinDur,
+        ease: reduced ? 'power2.out' : 'power3.inOut',
+        onUpdate: () => {
+          ctx.rotY = rotProxy.rot;
+          ctx.turntable.rotation.y = rotProxy.rot;
+        },
       },
-      onComplete: () => {
+      0
+    );
+
+    // Phase: SANTA_APPROACHING (starts DURING rotation!)
+    const santaStart = reduced ? 0.35 : 1.7;
+    const approachDur = reduced ? 1.1 : 4.9;
+    tl.call(
+      () => {
+        callbacksRef.current.onPhaseChange('SANTA_APPROACHING');
+        ctx.santa.root.scale.setScalar(isMob ? 0.56 : 0.66);
+        ctx.santa.root.visible = true;
+        ctx.santaGallopSpeed = 9.0;
+        positionOnCurve(ctx.santa.root, approachCurve, 0, -0.06);
+      },
+      [],
+      santaStart
+    ).to(
+      approachProxy,
+      {
+        t: 1,
+        duration: approachDur,
+        ease: 'sine.inOut',
+        onUpdate: () => {
+          positionOnCurve(
+            ctx.santa.root,
+            approachCurve,
+            approachProxy.t,
+            Math.sin(approachProxy.t * Math.PI) * -0.08
+          );
+        },
+      },
+      santaStart
+    );
+
+    // Phase: GIFT_SELECTED (winning numbered gift aligned front-center, still closed!)
+    const selectedTime = Math.max(spinDur, santaStart + approachDur);
+    tl.call(
+      () => {
         ctx.rotY = finalRotY;
         ctx.turntable.rotation.y = finalRotY;
-
-        // Soft golden spotlight onto the selected gift; subtly dim remaining 9 gifts
-        gsap.to(ctx.frontSpot, { intensity: 42, duration: 0.55, ease: 'power2.out' });
-        ctx.gifts.forEach((g) => {
-          if (g.visual.slotIndex === spinTarget.slotIndex) {
-            gsap.to(g.innerGlowLight, { intensity: 1.4, duration: 0.5 });
-          } else {
-            gsap.to(g.bodyMat, { envMapIntensity: 0.25, duration: 0.5 });
-            gsap.to(g.lidMat, { envMapIntensity: 0.25, duration: 0.5 });
-            gsap.to(g.ribbonMat, { envMapIntensity: 0.35, duration: 0.5 });
-          }
-        });
-
-        window.setTimeout(() => {
-          ctx.isSpinning = false;
-          callbacksRef.current.onSpinComplete(spinTarget);
-        }, reduced ? 280 : 800);
+        callbacksRef.current.onPhaseChange('GIFT_SELECTED');
       },
+      [],
+      selectedTime
+    )
+      .to(ctx.frontSpot, { intensity: 46, duration: 0.5, ease: 'power2.out' }, selectedTime)
+      .to(gift.numberTagMat, { emissiveIntensity: 0.72, duration: 0.45 }, selectedTime)
+      .call(
+        () => {
+          ctx.revealLight.position.set(0, gift.bodyHeight + 0.35, CAROUSEL_RADIUS + 0.2);
+        },
+        [],
+        selectedTime
+      )
+      .to(ctx.revealLight, { intensity: 1.6, duration: 0.45 }, selectedTime);
+
+    ctx.gifts.forEach((g) => {
+      if (g !== gift) {
+        tl.to(g.bodyMat, { envMapIntensity: 0.22, duration: 0.55 }, selectedTime);
+        tl.to(g.lidMat, { envMapIntensity: 0.22, duration: 0.55 }, selectedTime);
+        tl.to(g.ribbonMat, { envMapIntensity: 0.3, duration: 0.55 }, selectedTime);
+      }
     });
-  }, [spinTarget, unwrapping]);
 
-  // Trigger true-3D gift unwrapping animation!
-  useEffect(() => {
-    const ctx = sceneCtxRef.current;
-    if (!ctx || !unwrapping || !spinTarget) return;
-    if (ctx.handledUnwrapId === spinTarget.requestId) return;
-    ctx.handledUnwrapId = spinTarget.requestId;
-    ctx.isUnwrapping = true;
-
-    const gift = ctx.gifts.find((g) => g.visual.id === spinTarget.giftId) ?? ctx.gifts[0];
-    ctx.unwrappedGift = gift;
-    gift.sealMesh.visible = false;
-
-    // Reparent selected gift into scene root preserving world transform so it glides forward cleanly!
-    const worldPos = new THREE.Vector3();
-    const worldQuat = new THREE.Quaternion();
-    gift.root.getWorldPosition(worldPos);
-    gift.root.getWorldQuaternion(worldQuat);
-    ctx.scene.attach(gift.root);
-    gift.root.position.copy(worldPos);
-    gift.root.quaternion.copy(worldQuat);
-
-    const reduced = prefersReducedMotion();
-    const tl = gsap.timeline();
-
-    // Softly push turntable & tree back into atmospheric darkness
-    tl.to(ctx.turntable.position, { z: -3.2, y: -0.5, duration: reduced ? 0.3 : 1.0, ease: 'power3.out' }, 0)
-      .to(ctx.tree.innerTreeLight, { intensity: 0.6, duration: 0.9, ease: 'power2.out' }, 0)
-      .to(ctx.frontSpot, { intensity: 34, duration: 0.8 }, 0)
-      // Move winning gift smoothly to center stage facing camera
+    // Phase: SANTA_DELIVERING (same single gift glides forward with handwritten To/From tag!)
+    const deliverTime = selectedTime + (reduced ? 0.3 : 1.35);
+    const deliverDur = reduced ? 0.65 : 1.9;
+    tl.call(
+      () => {
+        callbacksRef.current.onPhaseChange('SANTA_DELIVERING');
+        ctx.santaGallopSpeed = 3.8;
+        // Reparent winning gift cleanly preserving world position (NO duplicate copy!)
+        const wp = new THREE.Vector3();
+        const wq = new THREE.Quaternion();
+        gift.root.getWorldPosition(wp);
+        gift.root.getWorldQuaternion(wq);
+        ctx.scene.attach(gift.root);
+        gift.root.position.copy(wp);
+        gift.root.quaternion.copy(wq);
+        gift.personalTagMesh.visible = true;
+      },
+      [],
+      deliverTime
+    )
+      .to(
+        ctx.turntable.position,
+        { z: -3.2, y: -0.5, duration: deliverDur * 0.8, ease: 'power2.out' },
+        deliverTime
+      )
+      .to(ctx.tree.innerTreeLight, { intensity: 0.75, duration: deliverDur * 0.8 }, deliverTime)
       .to(
         gift.root.position,
-        { x: 0, y: 0.85, z: 4.55, duration: reduced ? 0.35 : 1.15, ease: 'power3.out' },
-        0
+        { x: 0, y: 0.82, z: isMob ? 4.35 : 4.55, duration: deliverDur, ease: 'power3.out' },
+        deliverTime
       )
-      .to(
-        gift.root.rotation,
-        { x: 0.14, y: 0.24, z: 0, duration: reduced ? 0.35 : 1.15, ease: 'power3.out' },
-        0
-      )
+      .to(gift.root.rotation, { x: 0.14, y: 0.18, z: 0, duration: deliverDur, ease: 'power3.out' }, deliverTime)
       .to(
         gift.root.scale,
-        { x: 1.55, y: 1.55, z: 1.55, duration: reduced ? 0.35 : 1.15, ease: 'power3.out' },
-        0
+        { x: isMob ? 1.38 : 1.54, y: isMob ? 1.38 : 1.54, z: isMob ? 1.38 : 1.54, duration: deliverDur, ease: 'power3.out' },
+        deliverTime
+      );
+
+    // Phase: SANTA_DEPARTING (Santa waves right arm & flies off into sky BEFORE gift opens!)
+    const departTime = deliverTime + deliverDur + (reduced ? 0.15 : 0.4);
+    const waveHold = reduced ? 0.25 : 0.95;
+    const flyAwayDur = reduced ? 0.6 : 1.8;
+
+    tl.call(
+      () => {
+        callbacksRef.current.onPhaseChange('SANTA_DEPARTING');
+        ctx.santaWave = 1.0;
+        ctx.santaGallopSpeed = 5.5;
+      },
+      [],
+      departTime
+    ).to(
+      departProxy,
+      {
+        t: 1,
+        duration: flyAwayDur,
+        ease: 'power2.in',
+        onStart: () => {
+          ctx.santaGallopSpeed = 10.5;
+        },
+        onUpdate: () => {
+          ctx.santaWave = Math.max(0, 1 - departProxy.t * 1.4);
+          positionOnCurve(ctx.santa.root, departCurve, departProxy.t, 0.08);
+        },
+        onComplete: () => {
+          ctx.santa.root.visible = false;
+          ctx.santaWave = 0;
+        },
+      },
+      departTime + waveHold
+    );
+
+    // Phase: GIFT_UNWRAPPING (STRICTLY after Santa has completely exited!)
+    const unwrapTime = departTime + waveHold + flyAwayDur + 0.15;
+    tl.call(
+      () => {
+        callbacksRef.current.onPhaseChange('GIFT_UNWRAPPING');
+        gift.personalTagMesh.visible = false;
+      },
+      [],
+      unwrapTime
+    )
+      .to(gift.ribbonGroup.scale, { x: 1.15, y: 1.0, z: 1.15, duration: reduced ? 0.2 : 0.55, ease: 'power2.out' }, unwrapTime)
+      .to(gift.ribbonGroup.position, { y: -0.58, duration: reduced ? 0.2 : 0.55, ease: 'power2.in' }, unwrapTime)
+      .to(gift.bowGroup.position, { y: gift.bowBaseY + 0.85, duration: reduced ? 0.2 : 0.65, ease: 'power2.out' }, unwrapTime + 0.16)
+      .to(gift.bowGroup.scale, { x: 1.16, y: 1.16, z: 1.16, duration: reduced ? 0.2 : 0.6 }, unwrapTime + 0.16)
+      .to(gift.lidGroup.position, { y: gift.lidBaseY + 1.15, z: -0.55, duration: reduced ? 0.25 : 0.9, ease: 'power3.out' }, unwrapTime + 0.34)
+      .to(gift.lidGroup.rotation, { x: -0.62, z: -0.14, duration: reduced ? 0.25 : 0.9, ease: 'power3.out' }, unwrapTime + 0.34)
+      .call(
+        () => {
+          ctx.motesActive = true;
+          const count = ctx.motePositions.length / 3;
+          for (let i = 0; i < count; i++) {
+            ctx.motePositions[i * 3] = (Math.random() - 0.5) * 0.72;
+            ctx.motePositions[i * 3 + 1] = 1.45 + Math.random() * 0.25;
+            ctx.motePositions[i * 3 + 2] = (isMob ? 4.35 : 4.55) + (Math.random() - 0.5) * 0.6;
+            ctx.moteVelocities[i * 3] = (Math.random() - 0.5) * 0.65;
+            ctx.moteVelocities[i * 3 + 1] = 0.75 + Math.random() * 1.15;
+            ctx.moteVelocities[i * 3 + 2] = (Math.random() - 0.5) * 0.5;
+          }
+          callbacksRef.current.onGoldenBurst?.(window.innerWidth * 0.5, window.innerHeight * 0.44);
+          ctx.revealLight.position.set(0, 1.75, isMob ? 4.35 : 4.55);
+        },
+        [],
+        unwrapTime + 0.48
       )
-      // 1) Satin ribbon loosens & slides outward
-      .to(
-        gift.ribbonGroup.scale,
-        { x: 1.14, y: 1.0, z: 1.14, duration: reduced ? 0.2 : 0.55, ease: 'power2.out' },
-        reduced ? '+=0.1' : '+=0.15'
-      )
-      .to(
-        gift.ribbonGroup.position,
-        { y: -0.55, duration: reduced ? 0.2 : 0.5, ease: 'power2.in' },
-        '<'
-      )
-      // 2) Bow lifts gently & separates
-      .to(
-        gift.bowGroup.position,
-        { y: gift.bowBaseY + 0.85, duration: reduced ? 0.2 : 0.65, ease: 'power2.out' },
-        '-=0.35'
-      )
-      .to(
-        gift.bowGroup.scale,
-        { x: 1.18, y: 1.18, z: 1.18, duration: reduced ? 0.2 : 0.6 },
-        '<'
-      )
-      // 3) Box lid slowly tilts open and rises
-      .to(
-        gift.lidGroup.position,
-        { y: gift.lidBaseY + 1.15, z: -0.55, duration: reduced ? 0.25 : 0.95, ease: 'power3.out' },
-        '-=0.45'
-      )
-      .to(
-        gift.lidGroup.rotation,
-        { x: -0.62, z: -0.14, duration: reduced ? 0.25 : 0.95, ease: 'power3.out' },
-        '<'
-      )
-      // 4) Warm golden light blooms inside cavity + gentle rising golden motes
+      .to(ctx.revealLight, { intensity: 7.5, duration: 0.68, ease: 'power2.out' }, unwrapTime + 0.48)
+      .to(ctx.moteMat, { opacity: 0.95, duration: 0.5, ease: 'power2.out' }, unwrapTime + 0.48)
+      .to(gift.root.rotation, { y: -0.04, duration: 0.75, ease: 'sine.inOut' }, unwrapTime + 0.58)
+      .to(ctx.moteMat, { opacity: 0, duration: 0.55, ease: 'power2.in' }, unwrapTime + 1.18)
       .call(() => {
-        ctx.motesActive = true;
-        const count = ctx.motePositions.length / 3;
-        for (let i = 0; i < count; i++) {
-          ctx.motePositions[i * 3] = (Math.random() - 0.5) * 0.72;
-          ctx.motePositions[i * 3 + 1] = 1.45 + Math.random() * 0.25;
-          ctx.motePositions[i * 3 + 2] = 4.55 + (Math.random() - 0.5) * 0.6;
-          ctx.moteVelocities[i * 3] = (Math.random() - 0.5) * 0.65;
-          ctx.moteVelocities[i * 3 + 1] = 0.75 + Math.random() * 1.15;
-          ctx.moteVelocities[i * 3 + 2] = (Math.random() - 0.5) * 0.5;
-        }
-        callbacksRef.current.onGoldenBurst?.(window.innerWidth * 0.5, window.innerHeight * 0.44);
-      })
-      .to(gift.innerGlowLight, { intensity: 7.5, duration: 0.7, ease: 'power2.out' }, '<')
-      .to(ctx.moteMat, { opacity: 0.95, duration: 0.55, ease: 'power2.out' }, '<')
-      .to(gift.root.rotation, { y: -0.06, duration: 0.75, ease: 'sine.inOut' }, '-=0.2')
-      .to(ctx.moteMat, { opacity: 0, duration: 0.6, ease: 'power2.in' }, '+=0.18')
-      .call(() => {
-        callbacksRef.current.onUnwrapComplete();
+        ctx.isAnimatingDelivery = false;
+        callbacksRef.current.onPhaseChange('GIFT_REVEALED');
+        callbacksRef.current.onDeliveryComplete();
       });
 
     return () => {
       tl.kill();
     };
-  }, [unwrapping, spinTarget]);
-
-  // Reset carousel seamlessly when returning from greeting card ("Discover Another Gift")
-  useEffect(() => {
-    const ctx = sceneCtxRef.current;
-    if (!ctx || unwrapping || !ctx.unwrappedGift) return;
-    const gift = ctx.unwrappedGift;
-    ctx.unwrappedGift = null;
-    ctx.isUnwrapping = false;
-    ctx.motesActive = false;
-
-    // Reattach gift cleanly back into its carousel slot
-    ctx.turntable.attach(gift.root);
-    const ang = gift.baseAngle;
-    gift.root.position.set(Math.sin(ang) * gift.baseRadius, 0.04, Math.cos(ang) * gift.baseRadius);
-    gift.root.rotation.set(0, ang, 0);
-    gift.root.scale.set(1, 1, 1);
-    gift.lidGroup.position.set(0, gift.lidBaseY, 0);
-    gift.lidGroup.rotation.set(0, 0, 0);
-    gift.ribbonGroup.position.set(0, 0, 0);
-    gift.ribbonGroup.scale.set(1, 1, 1);
-    gift.bowGroup.position.set(0, gift.bowBaseY, 0);
-    gift.bowGroup.scale.set(1, 1, 1);
-    gift.innerGlowLight.intensity = 0;
-    gift.sealMesh.visible = openedSet.has(gift.visual.id);
-
-    ctx.gifts.forEach((g) => {
-      gsap.to(g.snowCap.scale, { x: 1.25, y: 0.24, z: 0.9, duration: 1.0, ease: 'power2.out' });
-      gsap.to(g.bodyMat, { envMapIntensity: g.visual.metalness > 0.4 ? 1.35 : 0.72, duration: 0.6 });
-      gsap.to(g.lidMat, { envMapIntensity: g.visual.metalness > 0.4 ? 1.35 : 0.72, duration: 0.6 });
-      gsap.to(g.ribbonMat, { envMapIntensity: 1.25, duration: 0.6 });
-    });
-    gsap.to(ctx.turntable.position, { z: 0, y: 0, duration: 0.85, ease: 'power3.out' });
-    gsap.to(ctx.tree.innerTreeLight, { intensity: 2.4, duration: 0.8 });
-    gsap.to(ctx.frontSpot, { intensity: 24, duration: 0.8 });
-    ctx.moteMat.opacity = 0;
-  }, [unwrapping, openedSet]);
+  }, [deliveryRunId, assignedVisual]);
 
   if (!webglOk) {
-    // Graceful lightweight fallback for devices without WebGL support
     return (
       <WebGLFallbackCarousel
-        openedSet={openedSet}
-        spinTarget={spinTarget}
-        onSpinComplete={onSpinComplete}
-        unwrapping={unwrapping}
-        onUnwrapComplete={onUnwrapComplete}
+        assignedGiftId={assignedGiftId}
+        deliveryRunId={deliveryRunId}
+        onPhaseChange={onPhaseChange}
+        onDeliveryComplete={onDeliveryComplete}
       />
     );
   }
@@ -1039,36 +1299,39 @@ export function GiftCarousel3D({
     <div
       ref={hostRef}
       data-snow-ignore="true"
-      className="relative h-[clamp(330px,52vh,500px)] w-full max-w-[960px] select-none sm:h-[clamp(400px,58vh,560px)]"
+      className="relative h-[clamp(330px,52vh,500px)] w-full max-w-[980px] select-none sm:h-[clamp(400px,58vh,560px)]"
       aria-label="Interactive three-dimensional Christmas gift carousel"
     />
   );
 }
 
 function WebGLFallbackCarousel({
-  openedSet,
-  spinTarget,
-  onSpinComplete,
-  unwrapping,
-  onUnwrapComplete,
+  assignedGiftId,
+  deliveryRunId,
+  onPhaseChange,
+  onDeliveryComplete,
 }: {
-  openedSet: Set<GiftId>;
-  spinTarget: { giftId: GiftId; slotIndex: number; requestId: string } | null;
-  onSpinComplete: (r: { giftId: GiftId; slotIndex: number; requestId: string }) => void;
-  unwrapping: boolean;
-  onUnwrapComplete: () => void;
+  assignedGiftId: GiftId | null;
+  deliveryRunId: number;
+  onPhaseChange: (phase: ExperiencePhase) => void;
+  onDeliveryComplete: () => void;
 }) {
   useEffect(() => {
-    if (!spinTarget || unwrapping) return;
-    const t = window.setTimeout(() => onSpinComplete(spinTarget), 1400);
-    return () => window.clearTimeout(t);
-  }, [spinTarget, unwrapping, onSpinComplete]);
-
-  useEffect(() => {
-    if (!unwrapping) return;
-    const t = window.setTimeout(onUnwrapComplete, 900);
-    return () => window.clearTimeout(t);
-  }, [unwrapping, onUnwrapComplete]);
+    if (deliveryRunId === 0 || !assignedGiftId) return;
+    onPhaseChange('SPINNING');
+    const t1 = window.setTimeout(() => onPhaseChange('SANTA_APPROACHING'), 600);
+    const t2 = window.setTimeout(() => onPhaseChange('GIFT_SELECTED'), 1400);
+    const t3 = window.setTimeout(() => onPhaseChange('SANTA_DELIVERING'), 2000);
+    const t4 = window.setTimeout(() => onPhaseChange('SANTA_DEPARTING'), 2600);
+    const t5 = window.setTimeout(() => onPhaseChange('GIFT_UNWRAPPING'), 3200);
+    const t6 = window.setTimeout(() => {
+      onPhaseChange('GIFT_REVEALED');
+      onDeliveryComplete();
+    }, 3900);
+    return () => {
+      [t1, t2, t3, t4, t5, t6].forEach(window.clearTimeout);
+    };
+  }, [deliveryRunId, assignedGiftId, onPhaseChange, onDeliveryComplete]);
 
   return (
     <div className="mx-auto grid max-w-md grid-cols-5 gap-3 px-4 py-6">
@@ -1076,17 +1339,19 @@ function WebGLFallbackCarousel({
         <div
           key={g.id}
           className={`relative flex aspect-square items-center justify-center rounded-xl border transition ${
-            spinTarget?.giftId === g.id
+            assignedGiftId === g.id
               ? 'scale-110 border-[#D4AF75] shadow-[0_0_24px_rgba(212,175,117,0.45)]'
               : 'border-[#D4AF75]/30'
           }`}
-          style={{ background: `linear-gradient(145deg, ${g.wrapLight}, ${g.wrapBase}, ${g.wrapDark})` }}
+          style={{
+            background: `linear-gradient(145deg, ${g.wrapLight}, ${g.wrapBase}, ${g.wrapDark})`,
+          }}
         >
           <div className="absolute inset-x-0 h-2" style={{ backgroundColor: g.ribbonBase }} />
           <div className="absolute inset-y-0 w-2" style={{ backgroundColor: g.ribbonBase }} />
-          {openedSet.has(g.id) && (
-            <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border border-white/60 bg-[#D4AF75]" />
-          )}
+          <span className="relative z-10 rounded bg-[#D4AF75] px-1.5 py-0.5 text-[10px] font-bold text-[#1E140B]">
+            {g.number}
+          </span>
         </div>
       ))}
     </div>

@@ -31,10 +31,12 @@ from backend.app.security.cookies import (
     set_csrf_cookie,
 )
 from backend.app.services.export_service import build_csv_bytes, build_xlsx_bytes
+from backend.app.services.gift_selector import ALL_GIFT_IDS
 from backend.app.services.visitor_service import (
     delete_visitor_record,
     get_admin_dashboard_data,
     get_filtered_export_rows,
+    get_gift_recipients,
 )
 from backend.app.storage.factory import get_blob_store
 
@@ -191,6 +193,7 @@ async def admin_dashboard(
     city: str = Query(default="", max_length=80),
     device: str = Query(default="", max_length=20),
     gift: str = Query(default="", max_length=20),
+    status: str = Query(default="", max_length=20),
     page: int = Query(default=1, ge=1, le=500),
     pageSize: int = Query(default=20, ge=1, le=100),
     rebuild: bool = Query(default=False),
@@ -204,10 +207,23 @@ async def admin_dashboard(
         city=city,
         device=device,
         gift=gift,
+        status=status,
         page=page,
         page_size=pageSize,
         force_rebuild=rebuild,
     )
+
+
+@router.get("/gifts/{gift_id}/recipients")
+async def admin_gift_recipients(
+    gift_id: str,
+    _session: dict[str, Any] = Depends(require_admin_session),
+) -> dict[str, Any]:
+    if gift_id not in ALL_GIFT_IDS:
+        raise HTTPException(status_code=400, detail="Invalid gift identifier.")
+    store = get_blob_store()
+    recipients = await get_gift_recipients(store, gift_id)
+    return {"giftId": gift_id, "recipients": recipients}
 
 
 @router.delete("/visitors/{visitor_id}")
@@ -234,6 +250,7 @@ async def admin_export(
     city: str = Query(default="", max_length=80),
     device: str = Query(default="", max_length=20),
     gift: str = Query(default="", max_length=20),
+    status: str = Query(default="", max_length=20),
     _session: dict[str, Any] = Depends(require_admin_session),
 ) -> Response:
     fmt_clean = fmt.strip().lower()
@@ -247,6 +264,7 @@ async def admin_export(
         city=city,
         device=device,
         gift=gift,
+        status=status,
     )
     if fmt_clean == "csv":
         data = build_csv_bytes(rows)

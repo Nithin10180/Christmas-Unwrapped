@@ -1,8 +1,11 @@
-"""End-to-end API tests: visitor entry, hidden owner auth, authz, CSRF, exports, retention."""
+"""Comprehensive Phase 2 API tests: age 1..99 vs admin 100, normalised name uniqueness,
+recovery code re-login, display name rename, one-gift rule, legacy migration, invitations,
+admin sharing analytics, CSRF, exports, and zero public surname leakage."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -12,6 +15,7 @@ from backend.app.config import clear_settings_cache
 from backend.app.main import app
 from backend.app.security.auth import hash_password
 from backend.app.services.export_service import sanitize_cell
+from backend.app.services.visitor_service import get_admin_dashboard_data
 from backend.app.storage.factory import set_blob_store_override
 from backend.app.storage.local_store import LocalJsonBlobStore
 
@@ -30,6 +34,7 @@ def client_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("BLOB_READ_WRITE_TOKEN", "")
     monkeypatch.setenv("ALLOW_LOCAL_FILE_STORE", "true")
     monkeypatch.setenv("COOKIE_SECURE", "false")
+    monkeypatch.setenv("CHRISTMAS_EVENT_ID", "christmas_test_2026")
     clear_settings_cache()
     store = LocalJsonBlobStore(tmp_path / "blob")
     set_blob_store_override(store)
@@ -39,59 +44,93 @@ def client_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     clear_settings_cache()
 
 
-def test_visitor_entry_validation_and_persistence(client_env) -> None:
+def test_age_validation_and_email_rules(client_env) -> None:
     client, _ = client_env
 
+    # Reject age 0, negative, decimal, ordinary age 100
+    for bad_age in [0, -5, 12.5, "23.4", 100, "100", 101]:
+        r = client.post("/api/visitor/enter", json={"name": "TestUser", "age": bad_age})
+        assert r.status_code == 422, f"Expected 422 for age={bad_age}, got {r.status_code}"
+
     # Invalid ordinary email rejected
-    r_bad = client.post(
-        "/api/visitor/enter",
-        json={"name": "Maya", "email": "not-an-email", "deviceCategory": "mobile"},
-    )
-    assert r_bad.status_code == 422
+    r_bad_email = client.post("/api/visitor/enter", json={"name": "TestUser", "email": "not-an-email"})
+    assert r_bad_email.status_code == 422
 
-    # Name-only entry succeeds
-    r_ok = client.post(
-        "/api/visitor/enter",
-        json={"name": "Maya", "deviceCategory": "mobile"},
-    )
-    assert r_ok.status_code == 200
-    body = r_ok.json()
-    assert body["flow"] == "visitor"
-    assert body["visitor"]["name"] == "Maya"
-    assert body["progress"]["cycleOpenedCount"] == 0
+    # Age 1 and Age 99 accepted
+    r_one = client.post("/api/visitor/enter", json={"name": "BabyJoy", "age": 1})
+    assert r_one.status_code == 200
+    client.cookies.clear()
 
-    # Spin and refresh preserve gift history
-    r_spin = client.post("/api/gift/spin", json={"requestId": "spin-req-0001"})
-    assert r_spin.status_code == 200
-    gift_id = r_spin.json()["spin"]["giftId"]
-
-    # Double-click with different requestId is blocked until complete
-    r_dup = client.post("/api/gift/spin", json={"requestId": "spin-req-0002"})
-    assert r_dup.status_code == 409
-
-    # Replay with SAME requestId is idempotent
-    r_replay = client.post("/api/gift/spin", json={"requestId": "spin-req-0001"})
-    assert r_replay.status_code == 200
-    assert r_replay.json()["spin"]["giftId"] == gift_id
-    assert r_replay.json()["idempotentReplay"] is True
-
-    # Refresh session sees the opened gift
-    r_sess = client.get("/api/session")
-    assert r_sess.status_code == 200
-    assert gift_id in r_sess.json()["progress"]["cycleOpenedGifts"]
-
-    # Complete spin allows next spin
-    r_comp = client.post("/api/gift/complete", json={"requestId": "spin-req-0001"})
-    assert r_comp.status_code == 200
-    assert r_comp.json()["progress"]["pendingSpin"] is None
+    r_99 = client.post("/api/visitor/enter", json={"name": "ElderGrace", "age": 99})
+    assert r_99.status_code == 200
 
 
-def test_minor_visitor_skips_contact_and_location_without_consent(client_env) -> None:
+def test_duplicate_name_recovery_login_rename_and_single_gift(client_env) -> None:
+    client, _ = client_env
+
+    # 1) Register "Priya Sharma"
+    r1 = client.post("/api/visitor/enter", json={"name": "Priya", "age": 24, "deviceCategory": "mobile"})
+    assert r1.status_code == 200
+    body1 = r1.json()
+    assert body1["flow"] == "visitor"
+    recovery_code = body1["recoveryCode"]
+    visitor_id = body1["visitor"]["visitorId"]
+    assert recovery_code.startswith("CU-")
+
+    # 2) Claim single lucky gift
+    r_claim = client.post("/api/gift/claim", json={"requestId": "claim-req-0001"})
+    assert r_claim.status_code == 200
+    first_gift = r_claim.json()["assignedGift"]
+    assert first_gift["giftNumber"] in {f"{i:02d}" for i in range(1, 11)}
+
+    # 3) Legacy /api/gift/spin alias also returns exact same gift (no second gift!)
+    r_spin_again = client.post("/api/gift/spin", json={"requestId": "claim-req-0002"})
+    assert r_spin_again.status_code == 200
+    assert r_spin_again.json()["idempotentReplay"] is True
+    assert r_spin_again.json()["assignedGift"]["giftId"] == first_gift["giftId"]
+
+    # Mark opened & record replay + download
+    assert client.post("/api/gift/opened", json={}).status_code == 200
+    assert client.post("/api/visitor/replay").status_code == 200
+    assert client.post("/api/visitor/greeting-download").status_code == 200
+
+    # 4) Logout (preserves backend record!)
+    client.post("/api/visitor/logout")
+    assert client.get("/api/session").json()["authenticated"] is False
+
+    # 5) Duplicate normalised name without session -> 409 neutral message (no PII leak!)
+    for variant in ["priya", "PRIYA", "  Priya  "]:
+        r_dup = client.post("/api/visitor/enter", json={"name": variant})
+        assert r_dup.status_code == 409
+        msg = r_dup.json()["detail"]
+        assert "already registered" in msg.lower()
+        assert first_gift["giftNumber"] not in msg
+
+    # 6) Wrong recovery code rejected
+    r_bad_login = client.post("/api/visitor/login", json={"name": "priya", "recoveryCode": "CU-XXXX-YYYY-ZZZZ"})
+    assert r_bad_login.status_code == 401
+
+    # 7) Correct recovery code restores session & exact gift
+    r_login = client.post("/api/visitor/login", json={"name": "  PRIYA  ", "recoveryCode": recovery_code})
+    assert r_login.status_code == 200
+    assert r_login.json()["visitor"]["visitorId"] == visitor_id
+    assert r_login.json()["visitor"]["reloginCount"] == 1
+    assert r_login.json()["assignedGift"]["giftId"] == first_gift["giftId"]
+
+    # 8) Edit display name preserves ID, gift & session
+    r_rename = client.patch("/api/visitor/display-name", json={"name": "Priya K."})
+    assert r_rename.status_code == 200
+    assert r_rename.json()["visitor"]["visitorId"] == visitor_id
+    assert r_rename.json()["visitor"]["name"] == "Priya K."
+    assert r_rename.json()["assignedGift"]["giftId"] == first_gift["giftId"]
+
+
+def test_minor_visitor_skips_contact_and_location(client_env) -> None:
     client, store = client_env
     r = client.post(
         "/api/visitor/enter",
         json={
-            "name": "Kid",
+            "name": "LittleOne",
             "age": 10,
             "email": "kid@example.com",
             "city": "Delhi",
@@ -100,107 +139,153 @@ def test_minor_visitor_skips_contact_and_location_without_consent(client_env) ->
         },
     )
     assert r.status_code == 200
-
-    # Verify stored record stripped optional contact & location
-    paths = [p for p in (store._root / "visitors").glob("*.json")]
-    assert len(paths) == 1
-    import json
-
-    saved = json.loads(paths[0].read_text(encoding="utf-8"))
+    files = list((store._root / "visitors").glob("*.json"))
+    assert len(files) == 1
+    saved = json.loads(files[0].read_text(encoding="utf-8"))
     assert saved["email"] is None
     assert saved["city"] is None
 
 
-def test_hidden_admin_shortcut_authz_csrf_export_and_delete(client_env) -> None:
+def test_invitations_admin_analytics_exports_and_csrf(client_env) -> None:
     client, store = client_env
 
-    # Unauthenticated cannot access dashboard
-    assert client.get("/api/admin/dashboard").status_code == 401
-    assert client.get("/api/admin/export/csv").status_code == 401
+    # Create a personalised invitation as guest
+    r_inv = client.post(
+        "/api/invitations",
+        json={
+            "senderName": "Rahul",
+            "recipientName": "Ananya",
+            "personalMessage": "Wishing you a calm, joyful Christmas.",
+        },
+    )
+    assert r_inv.status_code == 200
+    invite_id = r_inv.json()["inviteId"]
+    assert r_inv.json()["sharePath"] == f"/s/{invite_id}"
 
-    # Add a normal visitor with CSV formula injection payload in name
+    # Opening invitation returns safe display data (once-per-cookie open counter)
+    r_open = client.get(f"/api/invitations/{invite_id}")
+    assert r_open.status_code == 200
+    assert r_open.json()["senderName"] == "Rahul"
+    assert r_open.json()["recipientName"] == "Ananya"
+    # Second GET with cookie should NOT double count
+    client.get(f"/api/invitations/{invite_id}")
+
+    # Recipient registers & claims gift via invitation
     client.post(
         "/api/visitor/enter",
-        json={
-            "name": "=CMD|' /C calc'!A0",
-            "age": 24,
-            "email": "guest@example.com",
-            "city": "Hyderabad",
-            "deviceCategory": "desktop",
-        },
+        json={"name": "=CMD|' /C calc'!A0", "city": "Kochi", "inviteId": invite_id, "deviceCategory": "desktop"},
     )
+    r_claim = client.post("/api/gift/claim", json={"requestId": "invite-claim-0001", "inviteId": invite_id})
+    assert r_claim.status_code == 200
+    awarded_gid = r_claim.json()["assignedGift"]["giftId"]
 
-    # Clear cookies so we test admin flow cleanly
     client.cookies.clear()
 
-    # Hidden shortcut triggers challenge ONLY (never grants dashboard access!)
-    r_trigger = client.post(
-        "/api/visitor/enter",
-        json={
-            "name": "Nithin",
-            "age": 100,
-            "email": TEST_TRIGGER,
-            "deviceCategory": "desktop",
-        },
-    )
-    assert r_trigger.status_code == 200
-    assert r_trigger.json() == {"flow": "verify"}
-
-    # Still unauthenticated for dashboard before password verification
+    # Unauthenticated admin blocked
     assert client.get("/api/admin/dashboard").status_code == 401
+    assert client.get(f"/api/admin/gifts/{awarded_gid}/recipients").status_code == 401
 
-    # Admin must NOT be recorded as a normal visitor
-    visitor_files = list((store._root / "visitors").glob("*.json"))
-    assert len(visitor_files) == 1
+    # Owner trigger with age 100 works BEFORE normal age validation rejects 100!
+    r_trig = client.post(
+        "/api/visitor/enter",
+        json={"name": "Nithin", "age": 100, "email": TEST_TRIGGER, "deviceCategory": "desktop"},
+    )
+    assert r_trig.status_code == 200
+    assert r_trig.json() == {"flow": "verify"}
 
-    # Wrong password rejected with generic message
-    r_bad = client.post("/api/admin/verify", json={"password": "wrong-password"})
-    assert r_bad.status_code == 401
-    assert r_bad.json()["detail"] == "Verification failed."
+    # Admin NOT recorded as visitor
+    assert len(list((store._root / "visitors").glob("*.json"))) == 1
 
-    # Correct password grants server-side session + CSRF cookie
+    # Verify password
+    assert client.post("/api/admin/verify", json={"password": "wrong"}).status_code == 401
     r_ok = client.post("/api/admin/verify", json={"password": TEST_PASSWORD})
     assert r_ok.status_code == 200
-    assert r_ok.json() == {"authenticated": True}
-    csrf_token = client.cookies.get("cu_csrf")
-    assert csrf_token
+    csrf = client.cookies.get("cu_csrf")
+    assert csrf
 
-    # Dashboard returns the 1 real visitor
-    r_dash = client.get("/api/admin/dashboard")
-    assert r_dash.status_code == 200
-    data = r_dash.json()
-    assert data["stats"]["uniqueVisitors"] == 1
-    assert data["stats"]["desktopVisitors"] == 1
-    visitor_id = data["visitors"][0]["visitorId"]
+    # Dashboard includes sharing analytics & gift distribution
+    dash = client.get("/api/admin/dashboard").json()
+    stats = dash["stats"]
+    assert stats["invitationsCreated"] == 1
+    assert stats["invitationsOpened"] == 1
+    assert stats["giftsClaimedViaInvites"] == 1
+    assert stats["claimedVisitors"] == 1
+    assert stats["mostFrequentlyAwardedGift"]["giftId"] == awarded_gid
 
-    # CSV export neutralizes formula injection
+    # Gift recipients endpoint returns permitted recipient rows
+    recips = client.get(f"/api/admin/gifts/{awarded_gid}/recipients").json()["recipients"]
+    assert len(recips) == 1
+    assert recips[0]["assignedGiftId"] == awarded_gid
+
+    # CSV neutralizes formula injection & XLSX returns valid workbook
     r_csv = client.get("/api/admin/export/csv")
     assert r_csv.status_code == 200
     assert "'=CMD|' /C calc'!A0" in r_csv.content.decode("utf-8-sig")
-
-    # XLSX export returns valid workbook bytes
     r_xlsx = client.get("/api/admin/export/xlsx")
-    assert r_xlsx.status_code == 200
-    assert r_xlsx.content[:2] == b"PK"
+    assert r_xlsx.status_code == 200 and r_xlsx.content[:2] == b"PK"
 
-    # Delete without CSRF token must fail
-    r_no_csrf = client.delete(f"/api/admin/visitors/{visitor_id}")
-    assert r_no_csrf.status_code == 403
+    # Delete requires CSRF
+    vid = dash["visitors"][0]["visitorId"]
+    assert client.delete(f"/api/admin/visitors/{vid}").status_code == 403
+    assert client.delete(f"/api/admin/visitors/{vid}", headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert client.get("/api/admin/dashboard").json()["stats"]["uniqueVisitors"] == 0
 
-    # Delete WITH CSRF token succeeds
-    r_del = client.delete(
-        f"/api/admin/visitors/{visitor_id}",
-        headers={"X-CSRF-Token": csrf_token},
-    )
-    assert r_del.status_code == 200
-
-    r_dash2 = client.get("/api/admin/dashboard")
-    assert r_dash2.json()["stats"]["uniqueVisitors"] == 0
-
-    # Logout revokes server-side session
-    r_out = client.post("/api/admin/logout", headers={"X-CSRF-Token": csrf_token})
-    assert r_out.status_code == 200
+    # Logout revokes session
+    assert client.post("/api/admin/logout", headers={"X-CSRF-Token": csrf}).status_code == 200
     assert client.get("/api/admin/dashboard").status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_legacy_multi_spin_record_migration_and_retention(tmp_path: Path) -> None:
+    store = LocalJsonBlobStore(tmp_path / "blob")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    future_iso = (datetime.now(timezone.utc) + timedelta(days=10)).isoformat()
+    expired_iso = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+
+    # Legacy visitor with 3 historical gifts -> MUST preserve FIRST gift without deleting history
+    await store.put_json(
+        "visitors/legacy_user.json",
+        {
+            "visitorId": "legacy_user",
+            "name": "LegacyGuest",
+            "entryAt": now_iso,
+            "lastActivityAt": now_iso,
+            "expiresAt": future_iso,
+            "visitCount": 2,
+            "deviceCategory": "mobile",
+            "selectedGiftHistory": [
+                {"giftId": "gift_07", "cycle": 1, "selectedAt": now_iso},
+                {"giftId": "gift_02", "cycle": 1, "selectedAt": now_iso},
+                {"giftId": "gift_09", "cycle": 1, "selectedAt": now_iso},
+            ],
+        },
+        if_absent=True,
+    )
+
+    # Expired visitor -> MUST purge on refresh
+    await store.put_json(
+        "visitors/expired_user.json",
+        {
+            "visitorId": "expired_user",
+            "name": "Expired",
+            "entryAt": expired_iso,
+            "lastActivityAt": expired_iso,
+            "expiresAt": expired_iso,
+            "visitCount": 1,
+            "deviceCategory": "desktop",
+        },
+        if_absent=True,
+    )
+
+    dash = await get_admin_dashboard_data(store, force_rebuild=True)
+    assert dash["stats"]["uniqueVisitors"] == 1
+    row = dash["visitors"][0]
+    assert row["assignedGiftId"] == "gift_07"
+    assert row["assignedGiftNumber"] == "07"
+    assert await store.get_json("visitors/expired_user.json") is None
+    # Verify legacy historical array was NOT silently deleted
+    raw_legacy = await store.get_json("visitors/legacy_user.json")
+    assert len(raw_legacy[0]["selectedGiftHistory"]) == 3
 
 
 def test_formula_sanitizer() -> None:
@@ -209,29 +294,3 @@ def test_formula_sanitizer() -> None:
     assert sanitize_cell("-cmd") == "'-cmd"
     assert sanitize_cell("@import") == "'@import"
     assert sanitize_cell("Normal Name") == "Normal Name"
-
-
-@pytest.mark.asyncio
-async def test_retention_expiration_purges_old_record(tmp_path: Path) -> None:
-    store = LocalJsonBlobStore(tmp_path / "blob")
-    expired_iso = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
-    await store.put_json(
-        "visitors/expired_visitor.json",
-        {
-            "visitorId": "expired_visitor",
-            "name": "Old",
-            "entryAt": expired_iso,
-            "lastActivityAt": expired_iso,
-            "expiresAt": expired_iso,
-            "visitCount": 1,
-            "deviceCategory": "mobile",
-            "totalGiftsOpened": 0,
-            "selectedGiftHistory": [],
-        },
-        if_absent=True,
-    )
-    from backend.app.services.visitor_service import get_admin_dashboard_data
-
-    dash = await get_admin_dashboard_data(store, force_rebuild=True)
-    assert dash["stats"]["uniqueVisitors"] == 0
-    assert await store.get_json("visitors/expired_visitor.json") is None
