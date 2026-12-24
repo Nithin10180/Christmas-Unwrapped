@@ -22,17 +22,69 @@ function wrapCanvasText(
   return lines;
 }
 
+function loadCakeImage(): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = '/assets/illustrations/cake_slice.webp';
+  });
+}
+
+function drawBotanicalSprig(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scaleX: number,
+  rotateRad: number
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotateRad);
+  ctx.scale(scaleX, 1);
+  ctx.strokeStyle = 'rgba(18, 55, 42, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(42, -16, 98, -8);
+  ctx.stroke();
+
+  // Delicate pine needles
+  for (let i = 1; i <= 11; i++) {
+    const t = i / 12;
+    const bx = t * 92;
+    const by = -Math.sin(t * Math.PI) * 10 - t * 6;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx - 10, by - 16);
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx - 8, by + 16);
+    ctx.stroke();
+  }
+  // Tiny subtle gold berries
+  ctx.fillStyle = 'rgba(212, 175, 117, 0.72)';
+  ctx.beginPath();
+  ctx.arc(14, -4, 4.5, 0, Math.PI * 2);
+  ctx.arc(24, 5, 3.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /**
- * Generates a high-resolution (1080x1350) downloadable PNG Christmas greeting card.
+ * Generates a high-resolution (1080x1350) luxury editorial Christmas letter PNG
+ * sized cleanly for WhatsApp and Instagram sharing.
  */
 export async function generateGreetingCardPng(greeting: FestivalGreeting): Promise<Blob> {
   if (document.fonts && document.fonts.ready) {
     try {
       await document.fonts.ready;
     } catch {
-      // Proceed with fallback fonts
+      // Fallback fonts apply
     }
   }
+  const cakeImg = await loadCakeImage();
 
   const width = 1080;
   const height = 1350;
@@ -41,35 +93,29 @@ export async function generateGreetingCardPng(greeting: FestivalGreeting): Promi
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  // 1) Deep midnight navy festive surround
+  // 1) Deep midnight editorial backdrop
   const bg = ctx.createLinearGradient(0, 0, 0, height);
-  bg.addColorStop(0, '#07152E');
-  bg.addColorStop(0.55, '#0F2B4F');
-  bg.addColorStop(1, '#07152E');
+  bg.addColorStop(0, '#050A12');
+  bg.addColorStop(0.5, '#0B1628');
+  bg.addColorStop(1, '#050A12');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle background golden sparkles
-  ctx.save();
-  for (let i = 0; i < 48; i++) {
-    const sx = ((i * 239) % width);
-    const sy = ((i * 317) % height);
-    const sr = 1.5 + (i % 4) * 1.1;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(244,213,141,0.45)' : 'rgba(244,250,255,0.45)';
-    ctx.beginPath();
-    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
+  // Subtle soft vignette glow behind stationery
+  const glow = ctx.createRadialGradient(width / 2, height * 0.48, 80, width / 2, height * 0.48, 680);
+  glow.addColorStop(0, 'rgba(212, 175, 117, 0.14)');
+  glow.addColorStop(1, 'rgba(5, 10, 18, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
 
-  // 2) Warm ivory card inset
-  const pad = 64;
+  // 2) Textured ivory stationery sheet
+  const pad = 68;
   const cardX = pad;
-  const cardY = 82;
+  const cardY = 76;
   const cardW = width - pad * 2;
-  const cardH = height - 164;
+  const cardH = height - 152;
 
-  const drawRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
+  const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.lineTo(x + w - r, y);
@@ -84,180 +130,92 @@ export async function generateGreetingCardPng(greeting: FestivalGreeting): Promi
   };
 
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.48)';
-  ctx.shadowBlur = 42;
-  ctx.shadowOffsetY = 18;
-  drawRoundRect(cardX, cardY, cardW, cardH, 34);
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 20;
+  roundRect(cardX, cardY, cardW, cardH, 22);
   const paper = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
-  paper.addColorStop(0, '#FFFDF9');
-  paper.addColorStop(0.55, '#FCF4E5');
-  paper.addColorStop(1, '#F3E3C7');
+  paper.addColorStop(0, '#F8F3EA');
+  paper.addColorStop(0.56, '#F5EFE5');
+  paper.addColorStop(1, '#EDE2CF');
   ctx.fillStyle = paper;
   ctx.fill();
   ctx.restore();
 
-  // Double gold frame
-  drawRoundRect(cardX, cardY, cardW, cardH, 34);
-  ctx.strokeStyle = '#DFB968';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  drawRoundRect(cardX + 20, cardY + 20, cardW - 40, cardH - 40, 24);
-  ctx.strokeStyle = 'rgba(196, 152, 68, 0.65)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Top hanging ornament accents
-  const ornamentPositions = [cardX + 165, cardX + cardW - 165];
-  ornamentPositions.forEach((ox, idx) => {
-    ctx.strokeStyle = '#C99B44';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ox, cardY + 20);
-    ctx.lineTo(ox, cardY + 95);
-    ctx.stroke();
-
-    ctx.fillStyle = idx === 0 ? '#C62838' : '#124B38';
-    ctx.beginPath();
-    ctx.arc(ox, cardY + 120, 25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#F4D58D';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.beginPath();
-    ctx.arc(ox - 8, cardY + 111, 7, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // Top Christmas brand crest
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#941D2E';
-  ctx.font = '600 22px "DM Sans", sans-serif';
-  ctx.fillText('CHRISTMAS UNWRAPPED', width / 2, cardY + 96);
-
-  // Small festive star divider
-  ctx.fillStyle = '#C99B44';
-  ctx.font = '28px Georgia, serif';
-  ctx.fillText('✦   ❄   ✦', width / 2, cardY + 140);
-
-  // Main Headline
-  ctx.fillStyle = '#8F1B2B';
-  ctx.font = '400 62px "Berkshire Swash", "Playfair Display", Georgia, serif';
-  const headlineLines = wrapCanvasText(ctx, greeting.headline, cardW - 130);
-  let y = cardY + 240;
-  for (const line of headlineLines) {
-    ctx.fillText(line, width / 2, y);
-    y += 76;
-  }
-
-  y += 28;
-  // Body paragraphs
-  ctx.fillStyle = '#2B1F1B';
-  ctx.font = '400 32px "Playfair Display", Georgia, serif';
-  for (const para of greeting.bodyParagraphs) {
-    const lines = wrapCanvasText(ctx, para, cardW - 160);
-    for (const line of lines) {
-      ctx.fillText(line, width / 2, y);
-      y += 48;
-    }
-    y += 28;
-  }
-
-  // Drawn miniature Christmas cake slice with glowing candle
-  const cakeX = width / 2;
-  const cakeY = y + 66;
-  // Plate
-  ctx.fillStyle = '#EDE4D4';
-  ctx.strokeStyle = '#C99B44';
+  // Whisper-thin double champagne-gold border
+  roundRect(cardX, cardY, cardW, cardH, 22);
+  ctx.strokeStyle = '#D4AF75';
   ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.ellipse(cakeX, cakeY + 28, 92, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
   ctx.stroke();
-  // Sponge body
-  ctx.fillStyle = '#C98A54';
-  ctx.beginPath();
-  ctx.moveTo(cakeX - 58, cakeY + 22);
-  ctx.lineTo(cakeX + 58, cakeY + 22);
-  ctx.lineTo(cakeX + 58, cakeY - 14);
-  ctx.lineTo(cakeX - 18, cakeY - 34);
-  ctx.lineTo(cakeX - 58, cakeY - 12);
-  ctx.closePath();
-  ctx.fill();
-  // Cream filling layer
-  ctx.fillStyle = '#FFF8EB';
-  ctx.fillRect(cakeX - 58, cakeY + 1, 116, 7);
-  // Frosting cap
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.moveTo(cakeX - 60, cakeY - 12);
-  ctx.lineTo(cakeX - 18, cakeY - 36);
-  ctx.lineTo(cakeX + 60, cakeY - 14);
-  ctx.lineTo(cakeX + 42, cakeY - 4);
-  ctx.quadraticCurveTo(cakeX + 18, cakeY + 4, cakeX, cakeY - 6);
-  ctx.quadraticCurveTo(cakeX - 24, cakeY + 4, cakeX - 60, cakeY - 12);
-  ctx.closePath();
-  ctx.fill();
-  // Holly berry on cake
-  ctx.fillStyle = '#C62838';
-  ctx.beginPath();
-  ctx.arc(cakeX + 20, cakeY - 22, 6, 0, Math.PI * 2);
-  ctx.fill();
-  // Candle
-  ctx.fillStyle = '#C62838';
-  ctx.fillRect(cakeX - 5, cakeY - 66, 10, 34);
-  ctx.fillStyle = '#FFE89A';
-  ctx.beginPath();
-  ctx.ellipse(cakeX, cakeY - 78, 7, 13, 0, 0, Math.PI * 2);
-  ctx.fill();
 
-  y = cakeY + 86;
-  ctx.fillStyle = '#4E382F';
-  ctx.font = 'italic 28px "Playfair Display", Georgia, serif';
-  for (const line of wrapCanvasText(ctx, greeting.cakeLine, cardW - 180)) {
+  roundRect(cardX + 20, cardY + 20, cardW - 40, cardH - 40, 14);
+  ctx.strokeStyle = 'rgba(182, 144, 82, 0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Minimal botanical pine sprigs
+  drawBotanicalSprig(ctx, cardX + 46, cardY + 62, 1, 0.14);
+  drawBotanicalSprig(ctx, cardX + cardW - 46, cardY + 62, -1, -0.14);
+
+  // Subtle eyebrow & hairline divider
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#781C2D';
+  ctx.font = '500 20px "Manrope", system-ui, sans-serif';
+  ctx.fillText(greeting.eyebrow.toUpperCase(), width / 2, cardY + 114);
+
+  ctx.strokeStyle = 'rgba(212, 175, 117, 0.65)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(width / 2 - 48, cardY + 138);
+  ctx.lineTo(width / 2 + 48, cardY + 138);
+  ctx.stroke();
+
+  // Headline
+  ctx.fillStyle = '#1B2230';
+  ctx.font = '500 60px "Cormorant Garamond", Georgia, serif';
+  let y = cardY + 224;
+  for (const line of wrapCanvasText(ctx, greeting.headline, cardW - 150)) {
     ctx.fillText(line, width / 2, y);
-    y += 40;
+    y += 72;
   }
 
-  y += 28;
-  ctx.fillStyle = '#124B38';
-  ctx.font = '500 29px "DM Sans", sans-serif';
-  for (const line of wrapCanvasText(ctx, greeting.newYearLine, cardW - 160)) {
-    ctx.fillText(line, width / 2, y);
-    y += 42;
+  y += 30;
+  // Body paragraphs
+  ctx.fillStyle = '#2F2A26';
+  ctx.font = '400 30px "Cormorant Garamond", Georgia, serif';
+  for (const para of greeting.bodyParagraphs) {
+    for (const line of wrapCanvasText(ctx, para, cardW - 180)) {
+      ctx.fillText(line, width / 2, y);
+      y += 45;
+    }
+    y += 26;
   }
 
-  // Signature block anchored near bottom
-  const sigY = cardY + cardH - 135;
-  ctx.fillStyle = '#6B584C';
-  ctx.font = 'italic 28px "Playfair Display", Georgia, serif';
+  // Embed realistic fine-art patisserie cake slice with soft oval feather so edges dissolve seamlessly
+  if (cakeImg) {
+    const cSize = 235;
+    const drawY = Math.min(y - 6, cardY + cardH - 405);
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(width / 2, drawY + cSize * 0.5, cSize * 0.44, cSize * 0.44, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(cakeImg, width / 2 - cSize / 2, drawY, cSize, cSize);
+    ctx.restore();
+  }
+
+  // Signature block anchored gracefully near bottom
+  const sigY = cardY + cardH - 146;
+  ctx.fillStyle = '#6B5D51';
+  ctx.font = 'italic 26px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(greeting.signatureLabel, width / 2, sigY);
-  ctx.fillStyle = '#941D2E';
-  ctx.font = '400 58px "Great Vibes", "Playfair Display", cursive';
-  ctx.fillText(greeting.signatureName, width / 2, sigY + 62);
+  ctx.fillStyle = '#781C2D';
+  ctx.font = '400 62px "Alex Brush", "Cormorant Garamond", cursive';
+  ctx.fillText(greeting.signatureName, width / 2, sigY + 66);
 
-  // Small evergreen trees framing bottom corners of the ivory card
-  [cardX + 95, cardX + cardW - 95].forEach((tx) => {
-    const ty = cardY + cardH - 42;
-    ctx.fillStyle = '#124B38';
-    ctx.beginPath();
-    ctx.moveTo(tx, ty - 84);
-    ctx.lineTo(tx - 34, ty - 18);
-    ctx.lineTo(tx + 34, ty - 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(tx, ty - 102);
-    ctx.lineTo(tx - 24, ty - 52);
-    ctx.lineTo(tx + 24, ty - 52);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#F4D58D';
-    ctx.beginPath();
-    ctx.arc(tx, ty - 105, 5, 0, Math.PI * 2);
-    ctx.fill();
-  });
+  ctx.fillStyle = 'rgba(107, 93, 81, 0.65)';
+  ctx.font = '500 16px "Manrope", system-ui, sans-serif';
+  ctx.fillText('CHRISTMAS UNWRAPPED', width / 2, cardY + cardH - 38);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {

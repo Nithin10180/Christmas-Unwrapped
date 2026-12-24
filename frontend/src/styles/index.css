@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --midnight-navy: #07152e;
-  --winter-blue: #102d52;
-  --christmas-red: #c62838;
-  --deep-christmas-red: #941d2e;
-  --pine-green: #124b38;
-  --emerald-green: #1d754e;
-  --champagne-gold: #f4d58d;
-  --warm-white: #fff8eb;
-  --snow-white: #f4faff;
-  --ice-blue: #c9e9ff;
+  --midnight-black: #050a12;
+  --deep-navy: #0b1628;
+  --winter-blue: #15263d;
+  --burgundy-red: #781c2d;
+  --wine-red: #591522;
+  --forest-green: #12372a;
+  --champagne-gold: #d4af75;
+  --soft-gold: #e8d3aa;
+  --warm-ivory: #f5efe5;
+  --snow-white: #f4f7fa;
 }
 
 @layer base {
@@ -19,9 +19,9 @@
   #root {
     min-height: 100%;
     min-height: 100dvh;
-    background-color: var(--midnight-navy);
-    color: var(--warm-white);
-    font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--midnight-black);
+    color: var(--snow-white);
+    font-family: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     overflow-x: hidden;
   }
 
@@ -31,276 +31,214 @@
   }
 }
 
-.font-festive {
-  font-family: 'Berkshire Swash', 'Playfair Display', Georgia, serif;
+.font-display {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
 }
 
-.font-editorial {
-  font-family: 'Playfair Display', Georgia, serif;
+.font-signature {
+  font-family: 'Alex Brush', 'Cormorant Garamond', cursive;
 }
 
-.font-handwritten {
-  font-family: 'Great Vibes', 'Playfair Display', cursive;
+.font-sans-ui {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
 }
 
-.title-christmas-glow {
-  text-shadow:
-    0 2px 10px rgba(7, 21, 46, 0.72),
-    0 0 22px rgba(244, 213, 141, 0.32),
-    0 0 44px rgba(244, 213, 141, 0.14);
+.title-cinema-shadow {
+  text-shadow: 0 4px 26px rgba(5, 10, 18, 0.72), 0 1px 4px rgba(5, 10, 18, 0.65);
 }
 
-/* Ivory letter paper texture */
-.ivory-paper {
+/* Luxury midnight translucent glass panel */
+.luxury-panel {
+  background: linear-gradient(
+    165deg,
+    rgba(11, 22, 40, 0.68) 0%,
+    rgba(7, 14, 27, 0.76) 100%
+  );
+  backdrop-filter: blur(20px) saturate(118%);
+  -webkit-backdrop-filter: blur(20px) saturate(118%);
+  border: 1px solid rgba(212, 175, 117, 0.34);
+  box-shadow:
+    0 32px 80px rgba(3, 7, 14, 0.68),
+    0 1px 0 rgba(232, 211, 170, 0.16) inset,
+    0 -1px 0 rgba(5, 10, 18, 0.5) inset;
+}
+
+/* Textured warm ivory luxury stationery */
+.ivory-letter {
   background:
-    radial-gradient(ellipse at 18% 12%, rgba(255, 255, 255, 0.92), transparent 55%),
-    radial-gradient(ellipse at 85% 90%, rgba(236, 218, 184, 0.48), transparent 58%),
-    linear-gradient(168deg, #fffdf8 0%, #fbf3e3 52%, #f4e6cc 100%);
+    radial-gradient(ellipse at 20% 8%, rgba(255, 253, 249, 0.96), transparent 60%),
+    radial-gradient(ellipse at 82% 92%, rgba(226, 212, 186, 0.42), transparent 58%),
+    linear-gradient(172deg, #f8f3ea 0%, #f5efe5 54%, #ede2cf 100%);
   box-shadow:
-    0 26px 70px rgba(2, 8, 22, 0.62),
-    0 6px 20px rgba(7, 21, 46, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 36px rgba(196, 158, 92, 0.14);
+    0 40px 100px rgba(2, 5, 12, 0.78),
+    0 10px 30px rgba(5, 10, 18, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 0 42px rgba(176, 142, 86, 0.12);
 }
 
-.greeting-paper {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 252, 244, 0.98), transparent 62%),
-    radial-gradient(ellipse at 12% 95%, rgba(233, 210, 168, 0.42), transparent 50%),
-    radial-gradient(ellipse at 88% 95%, rgba(233, 210, 168, 0.38), transparent 50%),
-    linear-gradient(175deg, #fffdf9 0%, #fcf4e5 48%, #f5e6cb 100%);
+/* Refined burgundy metallic button with subtle sliding sheen */
+.btn-burgundy-luxe {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #872134 0%, #781c2d 48%, #591522 100%);
+  border: 1px solid rgba(212, 175, 117, 0.72);
   box-shadow:
-    0 32px 90px rgba(1, 7, 19, 0.72),
-    0 0 60px rgba(244, 213, 141, 0.22),
-    inset 0 0 42px rgba(186, 146, 74, 0.14);
+    0 10px 28px rgba(5, 10, 18, 0.55),
+    inset 0 1px 0 rgba(232, 211, 170, 0.28);
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 240ms ease,
+    filter 200ms ease;
 }
 
-.btn-christmas-primary {
-  background: linear-gradient(180deg, #d73545 0%, #c62838 48%, #941d2e 100%);
-  border: 1.5px solid #f4d58d;
-  box-shadow:
-    0 10px 26px rgba(148, 29, 46, 0.46),
-    0 0 22px rgba(244, 213, 141, 0.26),
-    inset 0 1px 0 rgba(255, 248, 235, 0.42);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, filter 180ms ease;
+.btn-burgundy-luxe::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 20%,
+    rgba(232, 211, 170, 0.24) 48%,
+    rgba(245, 239, 229, 0.16) 52%,
+    transparent 76%
+  );
+  transform: translateX(-115%);
+  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
-.btn-christmas-primary:hover:not(:disabled) {
-  transform: translateY(-2px);
+.btn-burgundy-luxe:hover:not(:disabled) {
+  border-color: rgba(232, 211, 170, 0.96);
   box-shadow:
-    0 14px 32px rgba(148, 29, 46, 0.56),
-    0 0 30px rgba(244, 213, 141, 0.4),
-    inset 0 1px 0 rgba(255, 248, 235, 0.55);
-  filter: brightness(1.06);
+    0 14px 36px rgba(5, 10, 18, 0.65),
+    0 0 22px rgba(212, 175, 117, 0.18),
+    inset 0 1px 0 rgba(245, 239, 229, 0.4);
+  filter: brightness(1.07);
 }
 
-.btn-christmas-primary:active:not(:disabled) {
-  transform: translateY(1px) scale(0.985);
-  box-shadow:
-    0 4px 12px rgba(148, 29, 46, 0.5),
-    0 0 12px rgba(244, 213, 141, 0.22),
-    inset 0 2px 5px rgba(7, 21, 46, 0.32);
+.btn-burgundy-luxe:hover:not(:disabled)::before {
+  transform: translateX(115%);
 }
 
-.btn-christmas-primary:disabled {
-  opacity: 0.65;
+.btn-burgundy-luxe:active:not(:disabled) {
+  transform: scale(0.982) translateY(1px);
+  box-shadow:
+    0 5px 14px rgba(5, 10, 18, 0.62),
+    inset 0 2px 6px rgba(5, 10, 18, 0.4);
+}
+
+.btn-burgundy-luxe:disabled {
+  opacity: 0.62;
   cursor: not-allowed;
 }
 
-/* Environmental Animations */
-@keyframes twinkle {
-  0%, 100% {
-    opacity: 0.32;
-    transform: scale(0.86);
-  }
-  50% {
-    opacity: 0.98;
-    transform: scale(1.16);
-  }
+/* Subtle gold metallic text accent */
+.text-gold-foil {
+  background: linear-gradient(120deg, #e8d3aa 0%, #d4af75 45%, #f0dfc0 72%, #b99356 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-@keyframes cloudDriftSlow {
+/* Atmospheric animations (deliberate, slow, zero cartoonish bounce) */
+@keyframes mistDrift {
   0% {
-    transform: translate3d(-4%, 0, 0);
+    transform: translate3d(-3%, 0, 0);
+    opacity: 0.14;
   }
   50% {
-    transform: translate3d(4%, 2px, 0);
+    transform: translate3d(3%, -4px, 0);
+    opacity: 0.24;
   }
   100% {
-    transform: translate3d(-4%, 0, 0);
+    transform: translate3d(-3%, 0, 0);
+    opacity: 0.14;
   }
 }
 
-@keyframes cloudDriftReverse {
-  0% {
-    transform: translate3d(4%, 0, 0);
+@keyframes warmGlowBreathe {
+  0%, 100% {
+    opacity: 0.36;
   }
   50% {
-    transform: translate3d(-4%, -2px, 0);
-  }
-  100% {
-    transform: translate3d(4%, 0, 0);
+    opacity: 0.54;
   }
 }
 
-@keyframes fairyFlicker {
-  0%, 100% {
-    opacity: 0.62;
-  }
-  35% {
-    opacity: 1;
-  }
-  65% {
-    opacity: 0.78;
-  }
-  82% {
-    opacity: 0.95;
-  }
-}
-
-@keyframes chimneySmoke {
+@keyframes chimneyDrift {
   0% {
+    transform: translate3d(0, 0, 0) scale(0.8);
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale(0.5);
-  }
-  20% {
-    opacity: 0.42;
-  }
-  70% {
-    opacity: 0.18;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(26px, -68px, 0) scale(1.85);
-  }
-}
-
-@keyframes windowGlow {
-  0%, 100% {
-    opacity: 0.88;
-  }
-  45% {
-    opacity: 1;
-  }
-  72% {
-    opacity: 0.82;
-  }
-}
-
-@keyframes candleFlicker {
-  0%, 100% {
-    transform: scaleY(1) scaleX(1) rotate(-1.5deg);
-    opacity: 0.95;
   }
   25% {
-    transform: scaleY(1.12) scaleX(0.92) rotate(2deg);
-    opacity: 1;
-  }
-  50% {
-    transform: scaleY(0.95) scaleX(1.04) rotate(-2deg);
-    opacity: 0.88;
+    opacity: 0.2;
   }
   75% {
-    transform: scaleY(1.08) scaleX(0.96) rotate(1deg);
-    opacity: 0.98;
+    opacity: 0.08;
+  }
+  100% {
+    transform: translate3d(36px, -68px, 0) scale(1.9);
+    opacity: 0;
   }
 }
 
-@keyframes giftIdleBob {
+@keyframes candleSoftFlicker {
   0%, 100% {
-    transform: translateY(0px);
+    opacity: 0.72;
+    transform: scale(1) translateY(0);
   }
-  50% {
-    transform: translateY(-2.4px);
+  35% {
+    opacity: 0.94;
+    transform: scale(1.1) translateY(-1px);
   }
-}
-
-@keyframes starPulse {
-  0%, 100% {
-    opacity: 0.65;
-    transform: scale(0.94);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
+  68% {
+    opacity: 0.66;
+    transform: scale(0.96) translateY(0.5px);
   }
 }
 
-.anim-twinkle {
-  animation: twinkle var(--tw-dur, 4s) ease-in-out infinite;
-  animation-delay: var(--tw-delay, 0s);
-  transform-box: fill-box;
-  transform-origin: center;
+.anim-mist {
+  animation: mistDrift 32s ease-in-out infinite;
 }
 
-.anim-cloud-a {
-  animation: cloudDriftSlow 38s ease-in-out infinite;
+.anim-warm-breathe {
+  animation: warmGlowBreathe 6.5s ease-in-out infinite;
 }
 
-.anim-cloud-b {
-  animation: cloudDriftReverse 46s ease-in-out infinite;
+.anim-chimney {
+  animation: chimneyDrift 10s ease-out infinite;
 }
 
-.anim-fairy {
-  animation: fairyFlicker var(--fl-dur, 3.2s) ease-in-out infinite;
-  animation-delay: var(--fl-delay, 0s);
+.anim-candle-halo {
+  animation: candleSoftFlicker 2.2s ease-in-out infinite;
 }
 
-.anim-smoke {
-  animation: chimneySmoke var(--sm-dur, 7s) ease-out infinite;
-  animation-delay: var(--sm-delay, 0s);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.anim-window {
-  animation: windowGlow var(--wn-dur, 5s) ease-in-out infinite;
-  animation-delay: var(--wn-delay, 0s);
-}
-
-.anim-candle {
-  animation: candleFlicker 0.95s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: bottom center;
-}
-
-.anim-star-pulse {
-  animation: starPulse 3.4s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-/* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
-  .anim-twinkle,
-  .anim-cloud-a,
-  .anim-cloud-b,
-  .anim-fairy,
-  .anim-smoke,
-  .anim-window,
-  .anim-candle,
-  .anim-star-pulse {
+  .anim-mist,
+  .anim-warm-breathe,
+  .anim-chimney,
+  .anim-candle-halo {
     animation: none !important;
   }
 }
 
-/* Clean custom scrollbars for admin tables */
 .festive-scroll::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 .festive-scroll::-webkit-scrollbar-track {
-  background: rgba(7, 21, 46, 0.45);
+  background: rgba(5, 10, 18, 0.5);
 }
 
 .festive-scroll::-webkit-scrollbar-thumb {
-  background: rgba(244, 213, 141, 0.35);
+  background: rgba(212, 175, 117, 0.32);
   border-radius: 999px;
 }
 
 .festive-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(244, 213, 141, 0.58);
+  background: rgba(212, 175, 117, 0.55);
 }
 
 .safe-pb {

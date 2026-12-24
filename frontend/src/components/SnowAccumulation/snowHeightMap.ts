@@ -1,7 +1,6 @@
 /**
- * Height-map snow accumulation engine for realistic bottom snowbanks.
- * Supports falling deposits, angle-of-repose smoothing, wind redistribution,
- * sideways swiping, scooping snowballs, gradual natural refill, and safe max height.
+ * Refined height-map snow accumulation engine blending seamlessly with the
+ * dusk-lit photorealistic alpine night foreground.
  */
 
 export class SnowHeightMap {
@@ -11,8 +10,8 @@ export class SnowHeightMap {
   private width = 1280;
   private height = 720;
   private segments = 120;
-  private maxHeight = 58;
-  private minBaseHeight = 14;
+  private maxHeight = 46;
+  private minBaseHeight = 8;
 
   constructor(width: number, height: number) {
     this.heights = new Float32Array(120);
@@ -25,8 +24,8 @@ export class SnowHeightMap {
     const newWidth = Math.max(240, width);
     const newHeight = Math.max(320, height);
     const newSegments = Math.max(64, Math.min(180, Math.round(newWidth / 9)));
-    const newMax = Math.max(32, Math.min(62, newHeight * 0.085));
-    const newBaseMin = Math.max(11, Math.min(20, newHeight * 0.025));
+    const newMax = Math.max(24, Math.min(48, newHeight * 0.062));
+    const newBaseMin = Math.max(7, Math.min(12, newHeight * 0.015));
 
     const prevHeights = this.heights;
     const prevSegments = this.segments;
@@ -41,15 +40,14 @@ export class SnowHeightMap {
     this.temp = new Float32Array(newSegments);
     this.baseHeights = new Float32Array(newSegments);
 
-    // Build graceful rolling natural baseline snowbank profile
     for (let i = 0; i < newSegments; i++) {
       const t = i / (newSegments - 1);
-      const ridgeA = Math.sin(t * Math.PI * 2.15 + 0.35) * 6.5;
-      const ridgeB = Math.sin(t * Math.PI * 5.2 - 0.8) * 2.8;
-      const edgeLift = Math.pow(Math.abs(t - 0.5) * 2, 2.2) * 14;
+      const ridgeA = Math.sin(t * Math.PI * 2.0 + 0.45) * 4.5;
+      const ridgeB = Math.sin(t * Math.PI * 4.8 - 1.1) * 1.9;
+      const edgeLift = Math.pow(Math.abs(t - 0.5) * 2, 2.3) * 11;
       this.baseHeights[i] = Math.min(
-        this.maxHeight * 0.76,
-        Math.max(this.minBaseHeight, this.minBaseHeight + 9 + ridgeA + ridgeB + edgeLift)
+        this.maxHeight * 0.72,
+        Math.max(this.minBaseHeight, this.minBaseHeight + 5.5 + ridgeA + ridgeB + edgeLift)
       );
 
       if (initial || prevSegments === 0) {
@@ -57,14 +55,9 @@ export class SnowHeightMap {
       } else {
         const srcIdx = Math.min(prevSegments - 1, Math.round(t * (prevSegments - 1)));
         const preserved = prevHeights[srcIdx] || this.baseHeights[i];
-        this.heights[i] = Math.max(4, Math.min(this.maxHeight, preserved));
+        this.heights[i] = Math.max(2.5, Math.min(this.maxHeight, preserved));
       }
     }
-  }
-
-  getHeightAtX(x: number): number {
-    const idx = this.xToIndex(x);
-    return this.heights[idx];
   }
 
   getSurfaceY(x: number): number {
@@ -92,7 +85,6 @@ export class SnowHeightMap {
     }
   }
 
-  /** Push snow sideways when user swipes along the lower snowbank */
   swipeSnow(x: number, dx: number, strength = 1): void {
     if (Math.abs(dx) < 0.8) return;
     const center = this.xToIndex(x);
@@ -104,7 +96,7 @@ export class SnowHeightMap {
       const idx = center + d;
       if (idx < 0 || idx >= this.segments) continue;
       const falloff = 1 - Math.abs(d) / (radius + 1);
-      const take = Math.min(this.heights[idx] - 3, Math.max(0, falloff * 1.45 * strength));
+      const take = Math.min(this.heights[idx] - 2, Math.max(0, falloff * 1.35 * strength));
       if (take > 0) {
         this.heights[idx] -= take;
         moved += take;
@@ -122,14 +114,13 @@ export class SnowHeightMap {
     }
   }
 
-  /** Scoop snow while forming a snowball near the ground */
   scoop(x: number, amount: number): number {
     const center = this.xToIndex(x);
     let scooped = 0;
     for (let d = -3; d <= 3; d++) {
       const idx = center + d;
       if (idx < 0 || idx >= this.segments) continue;
-      const avail = Math.max(0, this.heights[idx] - 3.5);
+      const avail = Math.max(0, this.heights[idx] - 2.5);
       const take = Math.min(avail, amount * Math.exp(-(d * d) / 4.2));
       this.heights[idx] -= take;
       scooped += take;
@@ -139,7 +130,6 @@ export class SnowHeightMap {
 
   step(dt: number, wind: number): void {
     const n = this.segments;
-    // Diffusion / angle-of-repose relaxation creates smooth natural snow curves
     const smoothRate = Math.min(0.28, dt * 1.6);
     for (let i = 0; i < n; i++) {
       const h = this.heights[i];
@@ -147,21 +137,18 @@ export class SnowHeightMap {
       const right = this.heights[Math.min(n - 1, i + 1)];
       const avg = (left + h + right) / 3;
       let next = h + (avg - h) * smoothRate;
-
-      // Very gentle refill toward baseline in cleared pockets so snow stays lush
       if (next < this.baseHeights[i]) {
-        next += Math.min(this.baseHeights[i] - next, dt * 0.38);
+        next += Math.min(this.baseHeights[i] - next, dt * 0.35);
       }
-      this.temp[i] = Math.max(2.5, Math.min(this.maxHeight, next));
+      this.temp[i] = Math.max(2, Math.min(this.maxHeight, next));
     }
 
-    // Wind redistribution when gusting
-    if (Math.abs(wind) > 16) {
-      const driftAmt = Math.min(0.08, Math.abs(wind) * dt * 0.0018);
+    if (Math.abs(wind) > 15) {
+      const driftAmt = Math.min(0.075, Math.abs(wind) * dt * 0.0016);
       const dir = wind > 0 ? 1 : -1;
       for (let i = 0; i < n; i++) {
         const dst = i + dir;
-        if (dst >= 0 && dst < n && this.temp[i] > this.minBaseHeight * 0.65) {
+        if (dst >= 0 && dst < n && this.temp[i] > this.minBaseHeight * 0.7) {
           const transfer = this.temp[i] * driftAmt;
           this.temp[i] -= transfer;
           this.temp[dst] = Math.min(this.maxHeight, this.temp[dst] + transfer);
@@ -177,32 +164,8 @@ export class SnowHeightMap {
     if (n < 2) return;
     const stepX = this.width / (n - 1);
 
-    // 1) Distant secondary soft blue-white drift ridge for atmospheric depth
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(0, this.height);
-    for (let i = 0; i < n; i++) {
-      const x = i * stepX;
-      const y = this.height - (this.heights[i] * 0.72 + Math.sin(i * 0.17 + 1.2) * 5 + 8);
-      if (i === 0) {
-        ctx.lineTo(x, y);
-      } else {
-        const prevX = (i - 1) * stepX;
-        const midX = (prevX + x) * 0.5;
-        const prevY = this.height - (this.heights[i - 1] * 0.72 + Math.sin((i - 1) * 0.17 + 1.2) * 5 + 8);
-        ctx.quadraticCurveTo(prevX, prevY, midX, (prevY + y) * 0.5);
-      }
-    }
-    ctx.lineTo(this.width, this.height);
-    ctx.closePath();
-    const backGrad = ctx.createLinearGradient(0, this.height - this.maxHeight - 16, 0, this.height);
-    backGrad.addColorStop(0, 'rgba(186, 220, 246, 0.56)');
-    backGrad.addColorStop(0.55, 'rgba(143, 184, 218, 0.45)');
-    backGrad.addColorStop(1, 'rgba(84, 124, 166, 0.35)');
-    ctx.fillStyle = backGrad;
-    ctx.fill();
-
-    // 2) Main foreground interactive accumulated snowbank
+    // Subtle deep-winter nocturnal snowdrift matched to the alpine photograph lighting
     ctx.beginPath();
     ctx.moveTo(0, this.height);
     let prevX = 0;
@@ -211,9 +174,7 @@ export class SnowHeightMap {
     for (let i = 1; i < n; i++) {
       const x = i * stepX;
       const y = this.height - this.heights[i];
-      const midX = (prevX + x) * 0.5;
-      const midY = (prevY + y) * 0.5;
-      ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+      ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
       prevX = x;
       prevY = y;
     }
@@ -221,15 +182,15 @@ export class SnowHeightMap {
     ctx.lineTo(this.width, this.height);
     ctx.closePath();
 
-    const mainGrad = ctx.createLinearGradient(0, this.height - this.maxHeight, 0, this.height);
-    mainGrad.addColorStop(0, 'rgba(248, 252, 255, 0.96)');
-    mainGrad.addColorStop(0.32, 'rgba(224, 240, 253, 0.95)');
-    mainGrad.addColorStop(0.75, 'rgba(176, 209, 236, 0.94)');
-    mainGrad.addColorStop(1, 'rgba(130, 168, 205, 0.96)');
-    ctx.fillStyle = mainGrad;
+    const grad = ctx.createLinearGradient(0, this.height - this.maxHeight, 0, this.height);
+    grad.addColorStop(0, 'rgba(186, 206, 226, 0.58)');
+    grad.addColorStop(0.35, 'rgba(104, 132, 164, 0.62)');
+    grad.addColorStop(0.78, 'rgba(34, 54, 82, 0.76)');
+    grad.addColorStop(1, 'rgba(10, 20, 36, 0.88)');
+    ctx.fillStyle = grad;
     ctx.fill();
 
-    // 3) Crisp moonlit crest highlight
+    // Whisper-soft moonlit rim highlight along the drift crest
     ctx.beginPath();
     prevX = 0;
     prevY = this.height - this.heights[0];
@@ -242,8 +203,13 @@ export class SnowHeightMap {
       prevY = y;
     }
     ctx.lineTo(this.width, prevY);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.lineWidth = 1.6;
+    const rimGrad = ctx.createLinearGradient(0, 0, this.width, 0);
+    rimGrad.addColorStop(0, 'rgba(185, 208, 232, 0.25)');
+    rimGrad.addColorStop(0.68, 'rgba(220, 232, 245, 0.58)');
+    rimGrad.addColorStop(0.84, 'rgba(232, 211, 170, 0.52)');
+    rimGrad.addColorStop(1, 'rgba(185, 208, 232, 0.22)');
+    ctx.strokeStyle = rimGrad;
+    ctx.lineWidth = 1.25;
     ctx.stroke();
     ctx.restore();
   }

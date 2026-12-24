@@ -1,14 +1,13 @@
 /**
- * Automatic festival date messaging based on the visitor's local date.
+ * Adult-oriented automatic festival date messaging based on the visitor's local date.
  * Includes a dev-only override (VITE_DATE_OVERRIDE or ?__devDate=YYYY-MM-DD in DEV mode only).
- * Never exposed in the production UI.
+ * Never exposed in production UI.
  */
 
 export interface FestivalGreeting {
+  eyebrow: string;
   headline: string;
   bodyParagraphs: string[];
-  cakeLine: string;
-  newYearLine: string;
   signatureLabel: string;
   signatureName: string;
   upcomingYear: number;
@@ -29,24 +28,24 @@ export function getEffectiveLocalDate(): Date {
 
 export function getFestivalGreeting(visitorName: string, now: Date = getEffectiveLocalDate()): FestivalGreeting {
   const safeName = visitorName.trim() || 'Friend';
-  const month = now.getMonth() + 1; // 1-12
-  const day = now.getDate(); // 1-31
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
   const currentYear = now.getFullYear();
 
-  // Upcoming year calculated dynamically (never hardcoded)
-  const upcomingYear = month === 1 && day === 1 ? currentYear : month === 12 ? currentYear + 1 : currentYear + 1;
+  const upcomingYear = month === 1 && day === 1 ? currentYear : currentYear + 1;
 
   if (month === 12 && day === 25) {
     return {
-      headline: `Merry Christmas, ${safeName}! 🎄❤️`,
+      eyebrow: 'December 25',
+      headline: `Merry Christmas, ${safeName}.`,
       bodyParagraphs: [
-        'May your Christmas be filled with love, laughter, peace and beautiful memories.',
-        'May Jesus bless you and your family with happiness, good health and success. ✨',
+        'May this Christmas bring you the kind of happiness that stays long after the celebrations are over.',
+        'May Jesus bless you and your loved ones with peace, good health, success and beautiful moments together.',
+        'As another year comes to an end, I hope the coming year brings you closer to everything you have been working and praying for.',
+        "Here's to new beginnings, unforgettable memories and a little more magic in everyday life. ✨",
       ],
-      cakeLine: "Here's a little piece of Christmas cake for you! 🍰",
-      newYearLine: `A wonderful New Year is just around the corner. May ${upcomingYear} bring you countless reasons to smile! 🎆`,
       signatureLabel: 'With love,',
-      signatureName: 'Nithin Thokkala ❤️',
+      signatureName: 'Nithin Thokkala',
       upcomingYear,
       occasionKey: 'christmas',
     };
@@ -54,15 +53,16 @@ export function getFestivalGreeting(visitorName: string, now: Date = getEffectiv
 
   if (month === 12 && day === 24) {
     return {
-      headline: `Happy Christmas Eve, ${safeName}! 🎅`,
+      eyebrow: 'Christmas Eve',
+      headline: `Happy Christmas Eve, ${safeName}.`,
       bodyParagraphs: [
-        'May tonight glow with warmth, gentle laughter, and the quiet magic of Christmas approaching.',
-        'May Jesus bless you and your family with peace, good health, and joyful moments. ✨',
+        'Tonight carries a quiet kind of magic — the warmth of familiar lights, shared gratitude, and the calm anticipation of morning.',
+        'May Jesus bless you and your loved ones with peace, good health, success and beautiful moments together.',
+        `As another year draws gently to a close, I hope ${upcomingYear} brings you closer to everything you have been working and praying for.`,
+        "Here's to new beginnings, unforgettable memories and a little more magic in everyday life. ✨",
       ],
-      cakeLine: "Here's a warm slice of Christmas cake while we wait for morning! 🍰",
-      newYearLine: `A wonderful New Year is just around the corner. May ${upcomingYear} bring you countless reasons to smile! 🎆`,
       signatureLabel: 'With love,',
-      signatureName: 'Nithin Thokkala ❤️',
+      signatureName: 'Nithin Thokkala',
       upcomingYear,
       occasionKey: 'christmas-eve',
     };
@@ -70,15 +70,15 @@ export function getFestivalGreeting(visitorName: string, now: Date = getEffectiv
 
   if (month === 12 && day >= 26 && day <= 30) {
     return {
-      headline: `Season's Greetings, ${safeName}! ✨`,
+      eyebrow: "Season's Greetings",
+      headline: `Season's Greetings, ${safeName}.`,
       bodyParagraphs: [
-        'May the lingering warmth of Christmas keep your days bright, peaceful, and full of love.',
-        'May you and your family stay blessed with happiness, good health, and wonderful memories. 🎄',
+        'May the quiet warmth of Christmas linger with you well into the days ahead, long after the lights grow still.',
+        'May Jesus bless you and your loved ones with peace, good health, grace and meaningful moments together.',
+        `With ${upcomingYear} just around the corner, may the coming year reward your patience, bring your hopes to life, and fill your days with lasting joy. ✨`,
       ],
-      cakeLine: "Here's a festive piece of Christmas cake to keep the sweetness going! 🍰",
-      newYearLine: `${upcomingYear} is just around the corner — may the coming year greet you with hope, joy, and bright new beginnings! 🎆`,
       signatureLabel: 'With love,',
-      signatureName: 'Nithin Thokkala ❤️',
+      signatureName: 'Nithin Thokkala',
       upcomingYear,
       occasionKey: 'seasons',
     };
@@ -86,15 +86,15 @@ export function getFestivalGreeting(visitorName: string, now: Date = getEffectiv
 
   if (month === 12 && day === 31) {
     return {
-      headline: `Happy New Year's Eve, ${safeName}! 🎆`,
+      eyebrow: "New Year's Eve",
+      headline: `Happy New Year's Eve, ${safeName}.`,
       bodyParagraphs: [
-        'Wishing you a sparkling final evening filled with gratitude, warmth, and laughter.',
-        'May you step forward blessed with good health, kindness, and peace in every season. ✨',
+        'As this year turns its final page, may you look back with pride and step forward with calm confidence and gratitude.',
+        `May ${upcomingYear} bring you peace, good health, purposeful days and the kind of happiness that truly lasts.`,
+        "Here's to new beginnings, unforgettable memories and everything waiting ahead. ✨",
       ],
-      cakeLine: "Here's a sweet festive slice to celebrate tonight! 🍰",
-      newYearLine: `May ${upcomingYear} bring you countless reasons to smile, dream boldly, and shine! 🎉`,
       signatureLabel: 'With love,',
-      signatureName: 'Nithin Thokkala ❤️',
+      signatureName: 'Nithin Thokkala',
       upcomingYear,
       occasionKey: 'new-years-eve',
     };
@@ -102,31 +102,30 @@ export function getFestivalGreeting(visitorName: string, now: Date = getEffectiv
 
   if (month === 1 && day === 1) {
     return {
-      headline: `Happy New Year, ${safeName}! 🎉`,
+      eyebrow: `January 1 · ${currentYear}`,
+      headline: `Happy New Year, ${safeName}.`,
       bodyParagraphs: [
-        `Wishing you a joyful start to ${currentYear}, wrapped in love, warmth, and bright moments.`,
-        'May Jesus bless you and your family with happiness, good health, and success all year long. ✨',
+        `May ${currentYear} unfold gently — bringing you clarity, quiet strength, good health and genuine reasons to celebrate.`,
+        'May Jesus bless you and your loved ones with peace, purpose and success in every chapter of this new year.',
+        "Here's to new beginnings, unforgettable memories and a little more magic in everyday life. ✨",
       ],
-      cakeLine: "Here's a celebratory slice to sweeten your first day of the year! 🍰",
-      newYearLine: `May ${currentYear} bring you countless reasons to smile and memories worth keeping forever! 🎆`,
       signatureLabel: 'With love,',
-      signatureName: 'Nithin Thokkala ❤️',
+      signatureName: 'Nithin Thokkala',
       upcomingYear: currentYear,
       occasionKey: 'new-year',
     };
   }
 
-  // Before December 24 (and other dates outside Dec 24–Jan 1)
   return {
-    headline: 'Christmas Magic Is Coming! 🎄',
+    eyebrow: 'A Seasonal Note',
+    headline: 'Christmas Magic Is Coming.',
     bodyParagraphs: [
-      `Wishing you warm winter days ahead, ${safeName}, filled with love, laughter, and cozy wonder.`,
-      'May Jesus bless you and your family with peace, good health, and joy in every season. ✨',
+      `Wishing you a serene, joyful season ahead, ${safeName} — filled with warmth, gratitude and moments worth keeping.`,
+      'May Jesus bless you and your loved ones with peace, good health, success and quiet happiness.',
+      `As ${upcomingYear} approaches, may it bring you closer to everything you have been working and praying for. ✨`,
     ],
-    cakeLine: "Here's an early little piece of Christmas cake just for you! 🍰",
-    newYearLine: `May ${upcomingYear} also bring you countless bright moments and reasons to smile! 🎆`,
     signatureLabel: 'With love,',
-    signatureName: 'Nithin Thokkala ❤️',
+    signatureName: 'Nithin Thokkala',
     upcomingYear,
     occasionKey: 'pre-eve',
   };

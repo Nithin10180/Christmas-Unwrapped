@@ -133,14 +133,14 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
   return (
     <div
       data-snow-ignore="true"
-      className="relative z-50 min-h-[100dvh] w-full bg-[#07152E] px-3.5 pb-16 pt-5 text-[#FFF8EB] sm:px-6 lg:px-10 safe-pt safe-pb"
+      className="relative z-50 min-h-[100dvh] w-full bg-[#050A12] px-3.5 pb-16 pt-5 text-[#F4F7FA] sm:px-6 lg:px-10 safe-pt safe-pb"
     >
       <div className="mx-auto max-w-7xl space-y-5">
         {/* Top Bar */}
-        <header className="flex flex-col gap-3 rounded-2xl border border-[#F4D58D]/28 bg-[#0C2042]/92 p-4 shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <header className="flex flex-col gap-3 rounded-[20px] border border-[#D4AF75]/28 bg-[#0B1628]/95 p-4 shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div>
-            <h1 className="font-festive text-[clamp(1.65rem,4.5vw,2.3rem)] leading-tight text-[#F4D58D]">
-              Santa&apos;s Secret Dashboard 🎅
+            <h1 className="font-display text-[clamp(1.75rem,4.5vw,2.35rem)] font-medium leading-tight tracking-[-0.01em] text-[#E8D3AA]">
+              Santa&apos;s Secret Dashboard
             </h1>
             <p className="mt-1 text-xs text-[#C9E9FF]/75">
               Private visitor overview · Indian Standard Time (IST) ·{' '}

@@ -36,7 +36,7 @@ export function AdminVerifyModal({ totpRequired, onSuccess, onCancel }: AdminVer
       data-snow-ignore="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#030A18]/78 px-4 backdrop-blur-md"
     >
-      <div className="relative w-full max-w-sm rounded-2xl border border-[#F4D58D]/45 bg-[#0A1D3B] p-6 text-[#FFF8EB] shadow-[0_28px_70px_rgba(0,0,0,0.72)]">
+      <div className="luxury-panel relative w-full max-w-sm rounded-[20px] p-6 text-[#F5EFE5]">
         <button
           type="button"
           onClick={onCancel}
@@ -113,7 +113,7 @@ export function AdminVerifyModal({ totpRequired, onSuccess, onCancel }: AdminVer
           <button
             type="submit"
             disabled={loading || !password}
-            className="btn-christmas-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-sm font-bold text-[#FFF8EB]"
+            className="btn-burgundy-luxe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-sm font-medium tracking-wide text-[#F5EFE5]"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Verify &amp; Continue

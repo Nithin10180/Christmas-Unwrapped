@@ -1,8 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
+import { Loader2, Sparkles } from 'lucide-react';
 import { ChristmasBackground } from './components/ChristmasBackground/ChristmasBackground';
-import { GiftReveal } from './components/GiftReveal/GiftReveal';
-import { GiftWheel } from './components/GiftWheel/GiftWheel';
 import { GreetingCard } from './components/GreetingCard/GreetingCard';
 import { SnowCanvas } from './components/SnowEngine/SnowCanvas';
 import type { SnowControllerHandle } from './components/SnowEngine/snowTypes';
@@ -18,7 +17,10 @@ import {
 } from './services/api';
 import { generateRequestId, prefersReducedMotion } from './utils/device';
 
-// Lazy-load private admin dashboard & verification modal so public visitors stay ultra-light
+// Lazy-load heavy 3D carousel & private admin views so landing screen stays ultra-fast
+const LazyGiftCarousel3D = lazy(() =>
+  import('./components/GiftCarousel3D/GiftCarousel3D').then((m) => ({ default: m.GiftCarousel3D }))
+);
 const LazyAdminDashboard = lazy(() =>
   import('./components/AdminDashboard/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
@@ -26,11 +28,12 @@ const LazyAdminVerifyModal = lazy(() =>
   import('./components/AdminDashboard/AdminVerifyModal').then((m) => ({ default: m.AdminVerifyModal }))
 );
 
-type AppView = 'welcome' | 'wheel' | 'admin-verify' | 'admin-dashboard';
+type AppView = 'welcome' | 'carousel' | 'admin-verify' | 'admin-dashboard';
 
 export default function App() {
   const snowRef = useRef<SnowControllerHandle | null>(null);
-  const wheelSectionRef = useRef<HTMLDivElement | null>(null);
+  const carouselSectionRef = useRef<HTMLDivElement | null>(null);
+  const spinningLockRef = useRef(false);
   const activeRequestIdRef = useRef<string | null>(null);
 
   const [booting, setBooting] = useState(true);
@@ -45,8 +48,15 @@ export default function App() {
     pendingSpin: null,
   });
 
-  const [revealingGiftId, setRevealingGiftId] = useState<GiftId | null>(null);
+  const [spinTarget, setSpinTarget] = useState<{
+    giftId: GiftId;
+    slotIndex: number;
+    requestId: string;
+  } | null>(null);
+  const [isSpinning, setIsSpinning] = useState(false);
+  const [isUnwrapping, setIsUnwrapping] = useState(false);
   const [showGreeting, setShowGreeting] = useState(false);
+  const [spinError, setSpinError] = useState<string | null>(null);
   const [totpRequired, setTotpRequired] = useState(false);
 
   // Restore retained anonymous visitor session (or active admin session) safely
@@ -60,10 +70,7 @@ export default function App() {
         ]);
         if (!mounted) return;
 
-        if (adminRes?.totpRequired) {
-          setTotpRequired(true);
-        }
-
+        if (adminRes?.totpRequired) setTotpRequired(true);
         if (adminRes?.authenticated) {
           setView('admin-dashboard');
           setBooting(false);
@@ -73,10 +80,8 @@ export default function App() {
         if (sessionRes?.authenticated && sessionRes.visitor && sessionRes.progress) {
           setVisitorName(sessionRes.visitor.name);
           setProgress(sessionRes.progress);
-          setView('wheel');
+          setView('carousel');
 
-          // If the visitor refreshed while a gift was still being unwrapped, show their greeting
-          // card right away without ever consuming an extra gift!
           if (sessionRes.progress.pendingSpin) {
             activeRequestIdRef.current = sessionRes.progress.pendingSpin.requestId;
             setShowGreeting(true);
@@ -92,16 +97,15 @@ export default function App() {
     };
   }, []);
 
-  // Gentle entrance reveal when entering the gift wheel
   useEffect(() => {
-    if (view !== 'wheel' || !wheelSectionRef.current || prefersReducedMotion()) return;
+    if (view !== 'carousel' || !carouselSectionRef.current || prefersReducedMotion()) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        wheelSectionRef.current,
-        { opacity: 0, y: 20, scale: 0.96 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.78, ease: 'power3.out' }
+        carouselSectionRef.current,
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' }
       );
-    }, wheelSectionRef);
+    }, carouselSectionRef);
     return () => ctx.revert();
   }, [view]);
 
@@ -110,7 +114,7 @@ export default function App() {
       setVisitorName(res.visitor.name);
       setProgress(res.progress);
       snowRef.current?.emitSwirlTransition();
-      setView('wheel');
+      setView('carousel');
     }
   }, []);
 
@@ -119,78 +123,89 @@ export default function App() {
       const status = await fetchAdminStatus();
       setTotpRequired(Boolean(status.totpRequired));
     } catch {
-      // Proceed with default password verification
+      // Proceed with password verification
     }
     setView('admin-verify');
   }, []);
 
-  const handleRequestSpin = useCallback(async () => {
+  const handleDiscoverGift = useCallback(async () => {
+    if (spinningLockRef.current || isSpinning || isUnwrapping || showGreeting) return;
+    spinningLockRef.current = true;
+    setIsSpinning(true);
+    setSpinError(null);
     const reqId = generateRequestId();
     activeRequestIdRef.current = reqId;
-    const res = await spinGift(reqId);
-    setProgress(res.progress);
-    return {
-      giftId: res.spin.giftId,
-      slotIndex: res.spin.slotIndex,
-      requestId: res.spin.requestId,
-    };
+    try {
+      const res = await spinGift(reqId);
+      setProgress(res.progress);
+      setSpinTarget({
+        giftId: res.spin.giftId,
+        slotIndex: res.spin.slotIndex,
+        requestId: res.spin.requestId,
+      });
+    } catch (err) {
+      setSpinError(err instanceof Error ? err.message : 'Unable to discover a gift right now.');
+      spinningLockRef.current = false;
+      setIsSpinning(false);
+      activeRequestIdRef.current = null;
+    }
+  }, [isSpinning, isUnwrapping, showGreeting]);
+
+  const handleCarouselSpinStart = useCallback((cx: number, cy: number) => {
+    snowRef.current?.emitRimBurst(cx, cy, Math.min(200, window.innerWidth * 0.28));
   }, []);
 
-  const handleWheelSpinStart = useCallback((rect: DOMRect) => {
-    snowRef.current?.emitRimBurst(
-      rect.left + rect.width * 0.5,
-      rect.top + rect.height * 0.5,
-      rect.width * 0.45
-    );
+  const handleCarouselSpinComplete = useCallback(() => {
+    setIsSpinning(false);
+    setIsUnwrapping(true);
   }, []);
-
-  const handleWheelSpinComplete = useCallback(
-    (result: { giftId: GiftId; slotIndex: number; requestId: string }) => {
-      activeRequestIdRef.current = result.requestId;
-      setRevealingGiftId(result.giftId);
-    },
-    []
-  );
 
   const handleGoldenBurst = useCallback((cx: number, cy: number) => {
     snowRef.current?.emitGoldenBurst(cx, cy);
   }, []);
 
-  const handleGiftRevealed = useCallback(() => {
-    setRevealingGiftId(null);
+  const handleUnwrapComplete = useCallback(() => {
     setShowGreeting(true);
   }, []);
 
-  const handleSpinAgain = useCallback(async () => {
+  const handleDiscoverAnother = useCallback(async () => {
     const reqId = activeRequestIdRef.current ?? undefined;
     setShowGreeting(false);
-    setRevealingGiftId(null);
+    setIsUnwrapping(false);
+    setSpinTarget(null);
+    spinningLockRef.current = false;
     try {
       const updated = await completeSpin(reqId);
-      if (updated.progress) {
-        setProgress(updated.progress);
-      }
+      if (updated.progress) setProgress(updated.progress);
     } catch {
-      // Keep user on wheel cleanly; next spin handles state server-side
+      // Keep user on carousel smoothly
     } finally {
       activeRequestIdRef.current = null;
     }
   }, []);
 
-  const isOverlayOpen = Boolean(revealingGiftId) || showGreeting;
+  const isOverlayOpen = isUnwrapping || showGreeting;
   const isAdminDashboard = view === 'admin-dashboard';
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#07152E]">
-      {/* Persistent Winter World & Interactive Snowfall (never restarts across views!) */}
-      <ChristmasBackground dimmed={isOverlayOpen} zoomed={view === 'wheel'} />
-      <SnowCanvas ref={snowRef} paused={isAdminDashboard} hideHint={isOverlayOpen || isAdminDashboard || view === 'admin-verify'} />
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#050A12]">
+      {/* Persistent Photorealistic Winter Environment & Interactive Snowfall */}
+      <ChristmasBackground
+        dimmed={isOverlayOpen}
+        carouselMode={view === 'carousel' && !isOverlayOpen}
+      />
+      <SnowCanvas
+        ref={snowRef}
+        paused={isAdminDashboard}
+        hideHint={isOverlayOpen || isAdminDashboard || view === 'admin-verify'}
+        enableLampTint={view === 'welcome'}
+      />
 
-      {/* Main Content (unlayered stacking context so overlays & dashboard sit cleanly above snowbank!) */}
+      {/* Main Content */}
       <main className="relative min-h-[100dvh] w-full">
         {booting && (
           <div className="relative z-20 flex min-h-[100dvh] items-center justify-center">
-            <p className="font-festive title-christmas-glow text-2xl text-[#FFF8EB] opacity-90">
+            <p className="font-display text-2xl italic tracking-wide text-[#E8D3AA]">
               Christmas Unwrapped
             </p>
           </div>
@@ -203,46 +218,99 @@ export default function App() {
           />
         )}
 
-        {!booting && view === 'wheel' && (
+        {!booting && view === 'carousel' && (
           <div
-            ref={wheelSectionRef}
-            className="relative z-20 flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 pb-20 pt-5 safe-pt sm:px-6 sm:pb-16 sm:pt-6"
+            ref={carouselSectionRef}
+            className="relative z-20 flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 pb-14 pt-6 safe-pt sm:px-6 sm:pb-12 sm:pt-8"
           >
-            <header className="mb-3 text-center sm:mb-4">
-              <h1 className="font-festive title-christmas-glow text-[clamp(1.75rem,6vw,2.85rem)] leading-tight text-[#FFF8EB]">
-                Welcome, {visitorName}! 🎄
+            {/* Refined Minimal Header */}
+            <header
+              className={`mb-1 text-center transition-opacity duration-500 sm:mb-2 ${
+                isUnwrapping ? 'opacity-0' : 'opacity-100'
+              }`}
+            >
+              <h1 className="font-display title-cinema-shadow text-[clamp(2rem,6vw,3.15rem)] font-medium leading-tight tracking-[-0.01em] text-[#F5EFE5]">
+                For you, <span className="italic text-[#E8D3AA]">{visitorName}</span>.
               </h1>
-              <p className="font-editorial mt-1.5 text-[clamp(0.98rem,3.1vw,1.2rem)] italic text-[#F4D58D] drop-shadow-[0_2px_8px_rgba(7,21,46,0.85)]">
-                Your Christmas surprise is waiting.
-              </p>
-              <p className="mt-1 text-xs font-medium text-[#F4FAFF]/88 drop-shadow-[0_1px_5px_rgba(7,21,46,0.9)] sm:text-sm">
-                Spin the wheel and discover your gift!
+              <p className="mt-1 text-[13px] font-light tracking-[0.06em] text-[#F4F7FA]/78 sm:text-sm">
+                Every gift holds a little Christmas magic.
               </p>
             </header>
 
-            <GiftWheel
-              openedGifts={progress.cycleOpenedGifts}
-              disabled={isOverlayOpen}
-              onRequestSpin={handleRequestSpin}
-              onSpinStart={handleWheelSpinStart}
-              onSpinComplete={handleWheelSpinComplete}
-            />
-          </div>
-        )}
+            {/* Real Three.js PBR 3D Carousel & Unwrapping Stage */}
+            <Suspense
+              fallback={
+                <div className="flex h-[clamp(300px,48vh,470px)] w-full items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-[#D4AF75]" />
+                </div>
+              }
+            >
+              <LazyGiftCarousel3D
+                openedGifts={progress.cycleOpenedGifts}
+                spinTarget={spinTarget}
+                unwrapping={isUnwrapping}
+                onSpinStart={handleCarouselSpinStart}
+                onSpinComplete={handleCarouselSpinComplete}
+                onUnwrapComplete={handleUnwrapComplete}
+                onGoldenBurst={handleGoldenBurst}
+              />
+            </Suspense>
 
-        {!booting && revealingGiftId && (
-          <GiftReveal
-            giftId={revealingGiftId}
-            onGoldenBurst={handleGoldenBurst}
-            onRevealed={handleGiftRevealed}
-          />
+            {/* Refined CTA & Minimal Progress Indicator */}
+            <div
+              className={`-mt-2 flex flex-col items-center gap-2.5 text-center transition-opacity duration-500 ${
+                isUnwrapping ? 'pointer-events-none opacity-0' : 'opacity-100'
+              }`}
+            >
+              <button
+                type="button"
+                disabled={isSpinning || isUnwrapping || showGreeting}
+                onClick={() => void handleDiscoverGift()}
+                className="btn-burgundy-luxe flex min-h-[50px] min-w-[228px] items-center justify-center gap-2 rounded-full px-7 py-3 text-[14px] font-medium tracking-[0.08em] text-[#F5EFE5]"
+              >
+                {isSpinning ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-[#E8D3AA]" />
+                    <span>Selecting…</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 text-[#E8D3AA]" />
+                    <span>Discover Your Gift</span>
+                  </>
+                )}
+              </button>
+
+              <p
+                aria-live="polite"
+                className="text-[11.5px] font-medium uppercase tracking-[0.2em] text-[#E8D3AA]/85"
+              >
+                {progress.cycleOpenedCount} / 10 gifts opened
+              </p>
+
+              {!isSpinning && progress.cycleOpenedCount === 0 && (
+                <p className="text-[11px] font-light tracking-wide text-[#F4F7FA]/48">
+                  Drag to explore the carousel before revealing your gift
+                </p>
+              )}
+
+              {spinError && (
+                <p
+                  role="alert"
+                  className="max-w-xs rounded-xl border border-[#9E3548]/60 bg-[#591522]/75 px-3.5 py-2 text-xs text-[#F5EFE5]"
+                >
+                  {spinError}
+                </p>
+              )}
+            </div>
+          </div>
         )}
 
         {!booting && showGreeting && (
           <GreetingCard
             visitorName={visitorName}
             cycleOpenedCount={progress.cycleOpenedCount}
-            onSpinAgain={() => void handleSpinAgain()}
+            onSpinAgain={() => void handleDiscoverAnother()}
           />
         )}
 
@@ -259,7 +327,7 @@ export default function App() {
         {!booting && view === 'admin-dashboard' && (
           <Suspense
             fallback={
-              <div className="flex min-h-[100dvh] items-center justify-center bg-[#07152E] text-sm text-[#F4D58D]">
+              <div className="flex min-h-[100dvh] items-center justify-center bg-[#050A12] text-sm text-[#D4AF75]">
                 Loading dashboard…
               </div>
             }

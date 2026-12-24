@@ -6,7 +6,7 @@ Phase 1 of **Christmas Unwrapped** — a mobile-first, interactive Christmas sno
 
 ## Architecture (Vercel Only)
 
-- **Frontend:** React 19, Vite 6, TypeScript, Tailwind CSS v4, GSAP, Canvas 2D interactive snowfall/accumulation/snowball physics, original layered SVG winter landscape.
+- **Frontend:** React 19, Vite 6, TypeScript, Tailwind CSS v4, **Three.js (WebGL PBR 3D carousel & unwrapping)**, GSAP timelines, Canvas 2D interactive snowfall/accumulation/snowball physics, bespoke photorealistic WebP winter backdrops (`bg_desktop.webp`, `bg_mobile.webp`), editorial cake illustration (`cake_slice.webp`), and Cormorant Garamond / Manrope / Alex Brush typography.
 - **Backend:** Python FastAPI running as a Vercel Serverless Function (`/api/index.py` → `backend/app/main.py`).
 - **Private Persistent Storage:** Private **Vercel Blob** store accessed exclusively server-side via authenticated REST calls with `?cache=0` consistent reads and `If-Match` / `x-if-match` ETag optimistic concurrency control (no external DB, no Render, no MongoDB, no Supabase, no public PII URLs).
 - **Local Development Storage:** Thread-safe and coroutine-safe local atomic JSON store with real SHA-256 ETags under `.local_data/blob/` (gitignored; automatically disabled on Vercel).
@@ -49,19 +49,17 @@ christmas-unwrapped/
 │   ├── public/assets/
 │   │   ├── gifts/gift_01..gift_10/.gitkeep
 │   │   ├── audio/background/.gitkeep
-│   │   ├── illustrations/.gitkeep
+│   │   ├── illustrations/        # bg_desktop.webp, bg_mobile.webp, cake_slice.webp
 │   │   └── fonts/.gitkeep
 │   ├── src/
-│   │   ├── config/gifts.ts       # 10 empty future gift slots + visual wrapping palettes
+│   │   ├── config/gifts.ts       # 10 empty future gift slots + PBR material/shape configs
 │   │   ├── components/
 │   │   │   ├── ChristmasBackground/
 │   │   │   ├── SnowEngine/
 │   │   │   ├── SnowAccumulation/
 │   │   │   ├── SnowballPhysics/
 │   │   │   ├── WelcomeForm/
-│   │   │   ├── GiftWheel/
-│   │   │   ├── GiftBox/
-│   │   │   ├── GiftReveal/
+│   │   │   ├── GiftCarousel3D/   # Real Three.js PBR 3D carousel & unwrapping
 │   │   │   ├── GreetingCard/
 │   │   │   └── AdminDashboard/
 │   │   ├── services/api.ts
