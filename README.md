@@ -4,6 +4,12 @@
 
 **Christmas Unwrapped** — a mobile-first, cinematic interactive Christmas experience built for **zero-cost hosting on the Vercel Hobby plan (₹0)** using a single GitHub repository, single Vercel project, and single public URL.
 
+## What's New in Phase 5
+
+- **Hardened Private Admin Authentication (`503` / `401` / `429`):** Missing or invalid `ADMIN_PASSWORD_HASH` returns `503` (`X-Auth-Error: auth_unconfigured`) without consuming rate-limit tokens. Expired challenges return a dedicated expired-session `401` (`challenge_expired`). Rate-limited attempts return `429` with `Retry-After` driving a live `MM:SS` countdown and disabled submit button (zero polling during cooldown). Added `python -m backend.app.security.hash_password --write-env` for private local Argon2id password setup (minimum 12 characters, refuses reusing `ADMIN_ENTRY_TRIGGER`).
+- **Enhanced Snow Rolling, Throwing & Snowman Physics:** Direct sliding across the snowbank starts rolling a snowball immediately after ~6px (no long press required), with volume-based radius growth (`r = cbrt(r³ + dm)`), true rolling rotation (`dx / max(8, r)`), rotating snow-clump speckles, mobile lift offset, quick-tap snowman waving without detaching snowballs, full upward ballistic throwing (snowballs never vanish above the top edge), and tumbling carrot/scarf/twig props on collapse.
+- **Upgraded 8-Reindeer Santa Rig & Optional `Ride With Santa` View:** Ascending V/pair team of golden-rimmed articulated reindeer leading to Rudolph's warm red beacon halo, live golden hoof-sparkle trails, sparkling red velvet coat, symmetric fur-cuffed arms gripping taut golden reins, and an optional **`Ride With Santa`** / **`Santa Ride`** pill offering a ~7.5s rear-camera flight over a glowing alpine village before returning seamlessly to normal open-sky flybys.
+
 ## What's New in Phase 4
 
 - **Cinematic Opening-Screen 3D Santa Flyby (`SantaSkyFlyby.tsx`):** Upgraded procedural 3D Santa Claus, carved mahogany & champagne-gold sleigh with wrapped mini gifts and warm garland bulbs, wind-responsive beard & velvet hat, articulated waving arm, and **4–6 galloping anatomically proportioned reindeer** connected by leather harnesses & reins. Appears **immediately on the welcome screen before registration** (`pointer-events: none`), emerging small and distant in the upper-left sky, curving through a banked three-quarter approach, passing close while waving, and exiting into the upper-right distance (size driven by true perspective distance). Cycles across three distinct flight paths every 30–50s (Path A close curved pass, Path B distant moon silhouette, Path C wide circular tree/village sweep). Automatically pauses during carousel gift delivery so **two Santas never appear simultaneously**.
@@ -46,7 +52,7 @@ Copy-Item .env.example .env
 Generate secrets privately in `.env`:
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-python -m backend.app.security.hash_password
+python -m backend.app.security.hash_password --write-env
 ```
 
 Fill in `SESSION_SECRET`, `ADMIN_ENTRY_TRIGGER`, and `ADMIN_PASSWORD_HASH`. Keep `BLOB_READ_WRITE_TOKEN` empty locally (`ALLOW_LOCAL_FILE_STORE=true`) and `COOKIE_SECURE=false` for localhost.

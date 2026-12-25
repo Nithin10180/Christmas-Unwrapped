@@ -357,3 +357,42 @@ def test_formula_sanitizer() -> None:
     assert sanitize_cell("-cmd") == "'-cmd"
     assert sanitize_cell("@import") == "'@import"
     assert sanitize_cell("Normal Name") == "Normal Name"
+
+
+def test_admin_auth_503_expired_challenge_and_429_cooldown(client_env, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = client_env
+
+    # 1) Missing ADMIN_PASSWORD_HASH -> 503 auth_unconfigured (does NOT burn rate limit!)
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH", "")
+    clear_settings_cache()
+    r_503 = client.post("/api/admin/verify", json={"password": "any-password-123"})
+    assert r_503.status_code == 503
+    assert r_503.headers.get("X-Auth-Error") == "auth_unconfigured"
+
+    # Restore valid Argon2id hash
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH", hash_password(TEST_PASSWORD))
+    clear_settings_cache()
+
+    # 2) Missing/expired challenge cookie -> 401 challenge_expired (distinct from invalid password!)
+    r_exp = client.post("/api/admin/verify", json={"password": TEST_PASSWORD})
+    assert r_exp.status_code == 401
+    assert r_exp.headers.get("X-Auth-Error") == "challenge_expired"
+    assert "expired" in r_exp.json()["detail"].lower()
+
+    # 3) Acquire valid challenge, send 5 bad passwords -> 6th returns 429 with Retry-After!
+    r_trig = client.post(
+        "/api/visitor/enter",
+        json={"name": "Nithin", "age": 100, "email": TEST_TRIGGER, "deviceCategory": "desktop"},
+    )
+    assert r_trig.status_code == 200 and r_trig.json() == {"flow": "verify"}
+
+    for _ in range(5):
+        r_bad = client.post("/api/admin/verify", json={"password": "wrong-password-123"})
+        assert r_bad.status_code == 401
+        assert r_bad.headers.get("X-Auth-Error") == "invalid_credentials"
+
+    r_429 = client.post("/api/admin/verify", json={"password": TEST_PASSWORD})
+    assert r_429.status_code == 429
+    assert r_429.headers.get("X-Auth-Error") == "rate_limited"
+    assert int(r_429.headers.get("Retry-After", "0")) > 0
+

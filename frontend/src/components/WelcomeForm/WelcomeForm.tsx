@@ -174,7 +174,7 @@ export function WelcomeForm({
   return (
     <div
       ref={containerRef}
-      className="relative z-20 flex min-h-[100dvh] w-full flex-col justify-between px-5 pb-16 pt-12 safe-pt md:justify-center md:px-14 lg:px-20 xl:px-28"
+      className="relative z-20 flex min-h-[100dvh] w-full flex-col justify-between px-5 pb-16 pt-[4.5rem] sm:pt-16 md:justify-center md:px-14 md:pt-12 lg:px-20 xl:px-28"
     >
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between md:flex-none md:items-start">
         {/* Title Opening */}

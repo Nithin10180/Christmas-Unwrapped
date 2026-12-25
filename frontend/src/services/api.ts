@@ -146,9 +146,13 @@ export interface GiftRecipientsResponse {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  retryAfter?: number;
+  errorCode?: string;
+  constructor(message: string, status: number, opts?: { retryAfter?: number; errorCode?: string }) {
     super(message);
     this.status = status;
+    this.retryAfter = opts?.retryAfter;
+    this.errorCode = opts?.errorCode;
   }
 }
 
@@ -165,14 +169,25 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const res = await fetch(url, {
-    credentials: 'same-origin',
-    ...init,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: 'same-origin',
+      ...init,
+      headers,
+    });
+  } catch {
+    throw new ApiError('Connection error. Please check your network and try again.', 0, {
+      errorCode: 'network_error',
+    });
+  }
 
   if (!res.ok) {
     let detail = 'Something went wrong. Please try again.';
+    const retryAfterRaw = res.headers.get('Retry-After');
+    const retryAfterParsed = retryAfterRaw ? parseInt(retryAfterRaw, 10) : NaN;
+    const retryAfter = Number.isFinite(retryAfterParsed) && retryAfterParsed > 0 ? retryAfterParsed : undefined;
+    const errorCode = res.headers.get('X-Auth-Error') || undefined;
     try {
       const data = (await res.json()) as { detail?: string | Array<{ msg?: string }> };
       if (typeof data.detail === 'string') {
@@ -183,7 +198,7 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // Ignore parse error
     }
-    throw new ApiError(detail, res.status);
+    throw new ApiError(detail, res.status, { retryAfter, errorCode });
   }
   return (await res.json()) as T;
 }

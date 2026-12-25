@@ -54,13 +54,15 @@ export class SnowHeightMap {
     const newHeight = Math.max(320, height);
     const isMobile = newWidth < 768;
     const newSegments = Math.max(80, Math.min(220, Math.round(newWidth / 7)));
-    // Substantial snowbank depths: 45–80px desktop, 35–65px mobile
+    // Substantial organic snowbank that visibly grows over time without covering controls:
+    // Mobile: starts ~36-48px, max ~11-14% screen height
+    // Desktop: starts ~48-66px, max ~12-16% screen height
     const newMax = isMobile
-      ? Math.max(48, Math.min(68, newHeight * 0.088))
-      : Math.max(60, Math.min(86, newHeight * 0.11));
+      ? Math.max(66, Math.min(112, newHeight * 0.13))
+      : Math.max(92, Math.min(130, newHeight * 0.15));
     const newBaseMin = isMobile
-      ? Math.max(35, Math.min(46, newHeight * 0.056))
-      : Math.max(45, Math.min(58, newHeight * 0.068));
+      ? Math.max(36, Math.min(48, newHeight * 0.056))
+      : Math.max(48, Math.min(62, newHeight * 0.072));
 
     const prevHeights = this.heights;
     const prevSegments = this.segments;
@@ -195,11 +197,13 @@ export class SnowHeightMap {
       const avg = (left + h + right) * (1 / 3);
       let next = h + (avg - h) * smoothRate;
 
-      // Very slow natural refill so visitor sees carved tracks stay then gently fill back
+      // Gentle organic snow refill + slow steady natural accumulation while open
       if (next < this.baseHeights[i]) {
-        next += Math.min(this.baseHeights[i] - next, dt * 0.22);
+        next += Math.min(this.baseHeights[i] - next, dt * 0.55);
+      } else if (next < this.maxHeight * 0.72) {
+        next += dt * 0.065;
       }
-      this.temp[i] = Math.max(3.5, Math.min(this.maxHeight * 1.24, next));
+      this.temp[i] = Math.max(3.5, Math.min(this.maxHeight * 1.15, next));
     }
 
     if (Math.abs(wind) > 15) {

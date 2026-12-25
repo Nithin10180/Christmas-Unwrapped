@@ -316,6 +316,7 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       downOnSnow: false,
       downStartX: 0,
       downStartY: 0,
+      pendingGrabBall: null as ReturnType<SnowballSystem['findBallAt']>,
       holdTimer: 0 as number,
     };
 
@@ -337,28 +338,35 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       pointer.vx = 0;
       pointer.vy = 0;
       pointer.lastTime = performance.now();
+      pointer.pendingGrabBall = null;
 
       const hitBall = snowballRef.current.findBallAt(e.clientX, e.clientY, pointer.isTouch);
       if (hitBall) {
-        snowballRef.current.grabExisting(hitBall);
-        document.body.style.cursor = 'grabbing';
-        setHasSnowObjects(true);
-        dismissHintAfterSnowball();
+        // Defer grabbing until drag >= 6px so a quick tap waves the snowman without pulling it apart!
+        pointer.pendingGrabBall = hitBall;
+        document.body.style.userSelect = 'none';
         return;
       }
 
-      const onBank = e.clientY >= snowMap.getSurfaceY(e.clientX) - (pointer.isTouch ? 70 : 56);
+      const onBank = e.clientY >= snowMap.getSurfaceY(e.clientX) - (pointer.isTouch ? 74 : 58);
+      if (onBank) {
+        // Soft powder puff on tapping accumulated snow!
+        snowballRef.current.spawnBurst(e.clientX, snowMap.getSurfaceY(e.clientX) - 2, 5, {
+          speed: 44,
+          upwardBias: 36,
+        });
+      }
       window.clearTimeout(pointer.holdTimer);
       pointer.holdTimer = window.setTimeout(
         () => {
           if (pointer.downOnSnow && !snowballRef.current.activeHeldBall) {
-            snowballRef.current.startGathering(pointer.x, pointer.y, snowMap);
+            snowballRef.current.startGathering(pointer.x, pointer.y, snowMap, pointer.isTouch || width < 768);
             document.body.style.cursor = 'grabbing';
             setHasSnowObjects(true);
             dismissHintAfterSnowball();
           }
         },
-        onBank ? 160 : 280
+        onBank ? 130 : 280
       );
     };
 
@@ -386,6 +394,28 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
 
       const speed = Math.hypot(dx, dy);
 
+      if (pointer.pendingGrabBall && !held) {
+        const dragDist = Math.hypot(e.clientX - pointer.downStartX, e.clientY - pointer.downStartY);
+        if (dragDist >= 6) {
+          const targetBall = pointer.pendingGrabBall;
+          pointer.pendingGrabBall = null;
+          snowballRef.current.grabExisting(targetBall);
+          document.body.style.cursor = 'grabbing';
+          setHasSnowObjects(true);
+          dismissHintAfterSnowball();
+          snowballRef.current.moveHeld(
+            e.clientX,
+            e.clientY,
+            pointer.vx,
+            pointer.vy,
+            dx,
+            snowMap,
+            pointer.isTouch || width < 768
+          );
+        }
+        return;
+      }
+
       if (held) {
         snowballRef.current.moveHeld(
           e.clientX,
@@ -407,12 +437,20 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       }
 
       const snowTopY = snowMap.getSurfaceY(e.clientX);
-      if (e.clientY >= snowTopY - 48 && pointer.downOnSnow) {
-        const moved = snowMap.swipeSnow(e.clientX, dx, pointer.isTouch ? 1.35 : 1.05);
-        if (moved > 0 && Math.hypot(e.clientX - pointer.downStartX, e.clientY - pointer.downStartY) > 22) {
+      if (e.clientY >= snowTopY - 58 && pointer.downOnSnow) {
+        const dragDist = Math.hypot(e.clientX - pointer.downStartX, e.clientY - pointer.downStartY);
+        const moved = snowMap.swipeSnow(e.clientX, dx, pointer.isTouch ? 1.4 : 1.1);
+        // Effortless direct sliding begins rolling a snowball after just ~5–6px!
+        if (dragDist >= 6 && moved >= 0) {
           window.clearTimeout(pointer.holdTimer);
-          snowballRef.current.startGathering(e.clientX, snowTopY - 12, snowMap);
+          snowballRef.current.startGathering(
+            e.clientX,
+            Math.max(snowTopY - 12, Math.min(e.clientY, snowTopY - 6)),
+            snowMap,
+            pointer.isTouch || width < 768
+          );
           document.body.style.cursor = 'grabbing';
+          document.body.style.userSelect = 'none';
           setHasSnowObjects(true);
           dismissHintAfterSnowball();
           return;
@@ -461,6 +499,10 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
 
     const handlePointerUp = () => {
       window.clearTimeout(pointer.holdTimer);
+      if (pointer.pendingGrabBall) {
+        snowballRef.current.tapSnowmanAt(pointer.downStartX, pointer.downStartY);
+        pointer.pendingGrabBall = null;
+      }
       if (snowballRef.current.activeHeldBall) {
         snowballRef.current.releaseHeld(
           pointer.vx,
@@ -472,16 +514,19 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       if (document.body.style.cursor === 'grabbing' || document.body.style.cursor === 'grab') {
         document.body.style.cursor = '';
       }
+      document.body.style.userSelect = '';
       pointer.downOnSnow = false;
       pointer.active = false;
     };
 
     const handlePointerCancel = () => {
       window.clearTimeout(pointer.holdTimer);
+      pointer.pendingGrabBall = null;
       if (snowballRef.current.activeHeldBall) {
         snowballRef.current.releaseHeld(0, 0, snowMap, pointer.isTouch || width < 768);
       }
       document.body.style.cursor = '';
+      document.body.style.userSelect = '';
       pointer.downOnSnow = false;
       pointer.active = false;
     };
@@ -682,6 +727,7 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(pointer.holdTimer);
       document.body.style.cursor = '';
+      document.body.style.userSelect = '';
       window.removeEventListener('resize', resizeCanvas);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -715,8 +761,8 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
           <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#D4AF75]/28 bg-[#050A12]/66 px-4 py-1.5 text-[11px] font-medium tracking-[0.06em] text-[#E8D3AA]/92 backdrop-blur-md">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF75]/85" />
             {isTouchDevice
-              ? 'Touch and roll the snow to build a snowman.'
-              : 'Drag the snow to build a snowman.'}
+              ? 'Slide through the snow to build a snowman.'
+              : 'Slide through the snow to roll, throw, or build a snowman.'}
           </span>
         </div>
       )}

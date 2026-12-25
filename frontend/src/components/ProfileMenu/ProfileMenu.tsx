@@ -61,7 +61,7 @@ export function ProfileMenu({
   };
 
   return (
-    <div data-snow-ignore="true" className="fixed right-4 top-4 z-[45] safe-pt sm:right-6 sm:top-5">
+    <div data-snow-ignore="true" className="fixed right-3.5 top-[max(0.85rem,env(safe-area-inset-top))] z-[45] sm:right-6 sm:top-[max(1.25rem,env(safe-area-inset-top))]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

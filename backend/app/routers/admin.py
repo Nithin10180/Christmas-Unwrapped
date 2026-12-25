@@ -126,8 +126,44 @@ async def admin_verify(
     """Second-factor password (+ optional TOTP) verification after hidden shortcut."""
     settings = get_settings()
     store = get_blob_store()
-    rate_key = _client_rate_key(request)
 
+    # Check authentication configuration FIRST (503 if unset/invalid — never burns rate-limit tokens!)
+    if not settings.admin_password_hash or not settings.admin_password_hash.startswith("$argon2"):
+        response.headers["X-Auth-Error"] = "auth_unconfigured"
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable.",
+            headers={"X-Auth-Error": "auth_unconfigured"},
+        )
+
+    # Check challenge cookie BEFORE consuming a rate-limit attempt so expired users get accurate feedback
+    challenge_id = verify_cookie_value(request.cookies.get(ADMIN_CHALLENGE_COOKIE))
+    if not challenge_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Your verification session has expired. Please return to the entry screen and try again.",
+            headers={"X-Auth-Error": "challenge_expired"},
+        )
+
+    loaded = await store.get_json(f"admin_challenges/{challenge_id}.json")
+    if loaded is None:
+        clear_admin_challenge_cookie(response)
+        raise HTTPException(
+            status_code=401,
+            detail="Your verification session has expired. Please return to the entry screen and try again.",
+            headers={"X-Auth-Error": "challenge_expired"},
+        )
+    ch_data, _ = loaded
+    if ch_data.get("used") or time.time() >= float(ch_data.get("expiresAt", 0)):
+        await store.delete(f"admin_challenges/{challenge_id}.json")
+        clear_admin_challenge_cookie(response)
+        raise HTTPException(
+            status_code=401,
+            detail="Your verification session has expired. Please return to the entry screen and try again.",
+            headers={"X-Auth-Error": "challenge_expired"},
+        )
+
+    rate_key = _client_rate_key(request)
     allowed, retry_after = await check_and_increment_rate_limit(
         store,
         "admin_verify",
@@ -138,28 +174,24 @@ async def admin_verify(
     if not allowed:
         raise HTTPException(
             status_code=429,
-            detail="Authentication temporarily unavailable. Please try again later.",
-            headers={"Retry-After": str(retry_after)},
+            detail="Too many verification attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after), "X-Auth-Error": "rate_limited"},
         )
 
-    challenge_id = verify_cookie_value(request.cookies.get(ADMIN_CHALLENGE_COOKIE))
-    if not challenge_id:
-        raise HTTPException(status_code=401, detail="Verification failed.")
-
-    loaded = await store.get_json(f"admin_challenges/{challenge_id}.json")
-    if loaded is None:
-        raise HTTPException(status_code=401, detail="Verification failed.")
-    ch_data, _ = loaded
-    if ch_data.get("used") or time.time() >= float(ch_data.get("expiresAt", 0)):
-        await store.delete(f"admin_challenges/{challenge_id}.json")
-        raise HTTPException(status_code=401, detail="Verification failed.")
-
-    if not settings.admin_password_hash or not verify_password(payload.password, settings.admin_password_hash):
-        raise HTTPException(status_code=401, detail="Verification failed.")
+    if not verify_password(payload.password, settings.admin_password_hash):
+        raise HTTPException(
+            status_code=401,
+            detail="Verification failed. Please check your password and try again.",
+            headers={"X-Auth-Error": "invalid_credentials"},
+        )
 
     if settings.admin_totp_secret:
         if not payload.otp or not verify_totp(settings.admin_totp_secret, payload.otp):
-            raise HTTPException(status_code=401, detail="Verification failed.")
+            raise HTTPException(
+                status_code=401,
+                detail="Verification failed. Please check your one-time code and try again.",
+                headers={"X-Auth-Error": "invalid_credentials"},
+            )
 
     # Consume one-time challenge & reset rate limiter
     await store.delete(f"admin_challenges/{challenge_id}.json")

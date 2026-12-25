@@ -91,6 +91,8 @@ export default function App() {
   const [totpRequired, setTotpRequired] = useState(false);
 
   const [showSendModal, setShowSendModal] = useState(false);
+  const [rideNonce, setRideNonce] = useState(0);
+  const [ridingSanta, setRidingSanta] = useState(false);
   const [activeInvitation, setActiveInvitation] = useState<ActiveInvitation | null>(null);
   const [showEnvelope, setShowEnvelope] = useState(false);
   const [previewInvitation, setPreviewInvitation] = useState<ActiveInvitation | null>(null);
@@ -399,8 +401,45 @@ export default function App() {
         carouselMode={view === 'carousel' && !showGreeting}
       />
 
-      {/* Cinematic Opening-Screen 3D Santa Flyby (Path A -> B -> C; pointer-events: none) */}
-      <SantaSkyFlyby active={showWelcomeSantaFlyby} onNearPass={handleSantaNearPass} />
+      {/* Cinematic Opening-Screen 3D Santa Flyby (Path A -> B -> C + Optional Rear-Camera Sleigh Ride!) */}
+      <div className={ridingSanta ? 'pointer-events-none fixed inset-0 z-[36] bg-[#040914]/[0.96] transition-opacity duration-500' : 'pointer-events-none fixed inset-0 z-[14] opacity-0'}>
+        <div
+          className="h-full w-full"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 42%, rgba(255,198,110,0.14) 0%, rgba(12,26,52,0.92) 52%, #030710 100%)',
+          }}
+        />
+      </div>
+      <div className={ridingSanta ? 'pointer-events-none fixed inset-0 z-[38]' : 'pointer-events-none fixed inset-0 z-[15]'}>
+        <SantaSkyFlyby
+          active={showWelcomeSantaFlyby}
+          rideNonce={rideNonce}
+          onNearPass={handleSantaNearPass}
+          onRideStateChange={setRidingSanta}
+        />
+      </div>
+
+      {/* Discreet Optional "Ride With Santa" toggle cleanly aligned opposite Menu on mobile / beside Menu on desktop */}
+      {showWelcomeSantaFlyby && (
+        <div
+          data-snow-ignore="true"
+          className="fixed left-3.5 top-[max(0.85rem,env(safe-area-inset-top))] z-[46] sm:left-auto sm:right-[124px] sm:top-[max(1.25rem,env(safe-area-inset-top))]"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              music.attemptStartFromGesture();
+              setRideNonce((n) => n + 1);
+            }}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#D4AF75]/38 bg-[#0B1628]/78 px-3 text-xs font-medium text-[#E8D3AA] shadow-lg backdrop-blur-md transition hover:border-[#D4AF75]/80 hover:bg-[#12223C] sm:px-3.5"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#D4AF75]" />
+            <span className="hidden sm:inline">{ridingSanta ? 'Riding…' : 'Ride With Santa'}</span>
+            <span className="sm:hidden">{ridingSanta ? 'Riding…' : 'Santa Ride'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Persistent 4-Layer Interactive Snowfall, Substantial Snowbank & Snowman Physics */}
       <SnowCanvas
