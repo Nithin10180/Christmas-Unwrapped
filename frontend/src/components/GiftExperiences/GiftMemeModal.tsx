@@ -10,7 +10,7 @@ interface GiftMemeModalProps {
   isGoldenTreasure?: boolean;
   onClose: () => void;
   onSendToFriend?: () => void;
-  onAudioStart: () => void;
+  onAudioStart: (whenPaused: () => void) => void;
   onAudioEnd: () => void;
 }
 
@@ -57,7 +57,7 @@ export function GiftMemeModal({
     onAudioEndRef.current = onAudioEnd;
   }, [onAudioEnd]);
 
-  const startPlayback = useCallback(() => {
+  const startPlayback = useCallback(() => onAudioStartRef.current(() => {
     setEnded(false);
     setLoading(true);
     setError(false);
@@ -91,12 +91,13 @@ export function GiftMemeModal({
         setLoading(false);
         setPaused(true);
       });
-  }, []);
+  }), []);
 
   useEffect(() => {
     if (!open || !videoUrl) return;
-    onAudioStartRef.current();
-    const timer = window.setTimeout(() => startPlayback(), 80);
+    const fg = fgRef.current;
+    const bg = bgRef.current;
+    startPlayback();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -106,11 +107,10 @@ export function GiftMemeModal({
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener('keydown', onKeyDown);
       try {
-        fgRef.current?.pause();
-        bgRef.current?.pause();
+        fg?.pause();
+        bg?.pause();
       } catch {
         // Ignore
       }
@@ -207,12 +207,14 @@ export function GiftMemeModal({
             }
           }}
           onEnded={() => {
+            onAudioEndRef.current();
             setEnded(true);
             setProgress(100);
             bgRef.current?.pause();
           }}
           onError={() => {
             setLoading(false);
+            onAudioEndRef.current();
             setError(true);
           }}
           className="max-h-full max-w-full cursor-pointer rounded-2xl object-contain shadow-[0_24px_80px_rgba(0,0,0,0.86)]"

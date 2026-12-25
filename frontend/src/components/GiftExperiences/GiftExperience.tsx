@@ -32,7 +32,7 @@ interface GiftExperienceProps {
   personalMessage?: string | null;
   isPreview?: boolean;
   initialOpenMeme?: boolean;
-  onMemeAudioStart?: () => void;
+  onMemeAudioStart?: (whenPaused: () => void) => void;
   onMemeAudioEnd?: () => void;
   onReplayDelivery?: () => void;
   onSendToFriend?: () => void;
@@ -367,7 +367,7 @@ export function GiftExperience({
         isGoldenTreasure={isGoldenTreasure}
         onClose={() => setMemeOpen(false)}
         onSendToFriend={isPreview ? undefined : onSendToFriend}
-        onAudioStart={() => onMemeAudioStart?.()}
+        onAudioStart={onMemeAudioStart ?? ((ready) => ready())}
         onAudioEnd={() => onMemeAudioEnd?.()}
       />
     </>

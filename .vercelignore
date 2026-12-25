@@ -6,6 +6,7 @@ references/
 *.mov
 *.webm
 frontend/public/assets/audio/background/*.mp3
+!frontend/public/assets/audio/background/christmas-theme.mp3
 frontend/public/assets/audio/background/*.m4a
 frontend/public/assets/audio/background/*.wav
 frontend/public/assets/audio/background/*.ogg

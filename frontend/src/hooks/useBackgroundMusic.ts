@@ -1,233 +1,100 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-/**
- * Single persistent HTMLAudioElement controller mounted at the application root.
- * - Never plays during the opening intro video (`suspendedForIntro`).
- * - Never plays during a gift meme video (`fadeOutAndPause` / `resumeFromSavedPosition`).
- * - Starts automatically when the opening video finishes & Santa begins arriving (respecting autoplay policy).
- * - Preserves exact playback position across meme interruptions & React transitions.
- * - ZERO visible music controls anywhere in the UI.
- */
+const THEME = '/assets/audio/background/christmas-theme.mp3';
+
 export interface BackgroundMusicController {
   attemptStartFromGesture: () => void;
-  fadeOutAndPause: () => void;
+  fadeOutAndPause: (whenPaused: () => void) => void;
   resumeFromSavedPosition: () => void;
 }
 
-export function useBackgroundMusic(options: {
+export function useBackgroundMusic({ pausedForAdmin, suspendedForIntro }: {
   pausedForAdmin: boolean;
   suspendedForIntro: boolean;
 }): BackgroundMusicController {
-  const { pausedForAdmin, suspendedForIntro } = options;
-  const configuredUrl = (import.meta.env.VITE_BACKGROUND_MUSIC_URL as string | undefined)?.trim();
-  const src = configuredUrl || '/assets/audio/background/last-christmas-loop.mp3';
+  const player = useRef<HTMLAudioElement | null>(null);
+  const suspended = useRef(pausedForAdmin || suspendedForIntro);
+  const meme = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const availableRef = useRef(true);
-  const pausedForAdminRef = useRef(pausedForAdmin);
-  const suspendedForIntroRef = useRef(suspendedForIntro);
-  const duckedForMemeRef = useRef(false);
-  const savedTimeRef = useRef(0);
-  const fadeTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    pausedForAdminRef.current = pausedForAdmin;
-  }, [pausedForAdmin]);
-
-  useEffect(() => {
-    suspendedForIntroRef.current = suspendedForIntro;
-  }, [suspendedForIntro]);
-
-  const clearFade = useCallback(() => {
-    if (fadeTimerRef.current !== null) {
-      window.clearInterval(fadeTimerRef.current);
-      fadeTimerRef.current = null;
-    }
+  const cancelFade = useCallback(() => {
+    window.clearInterval(timer.current);
+    timer.current = undefined;
   }, []);
 
-  const canPlayNow = useCallback(() => {
-    return (
-      availableRef.current &&
-      !pausedForAdminRef.current &&
-      !suspendedForIntroRef.current &&
-      !duckedForMemeRef.current
-    );
-  }, []);
-
-  const tryPlay = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || !canPlayNow()) return;
-    audio.muted = false;
-    try {
-      audio.volume = 1.0;
-    } catch {
-      // iOS Safari treats volume as read-only
-    }
-    if (!audio.paused) return;
-    const result = audio.play();
-    if (result && typeof result.catch === 'function') {
-      result.catch(() => {
-        // Autoplay blocked until next trusted gesture
-      });
-    }
-  }, [canPlayNow]);
-
-  const fadeOutAndPause = useCallback(() => {
-    duckedForMemeRef.current = true;
-    clearFade();
-    const audio = audioRef.current;
-    if (!audio || audio.paused) return;
-
-    savedTimeRef.current = audio.currentTime || savedTimeRef.current;
-    let vol = 1.0;
-    try {
-      vol = audio.volume;
-    } catch {
-      audio.pause();
-      return;
-    }
-
-    const step = Math.max(0.08, vol / 8);
-    fadeTimerRef.current = window.setInterval(() => {
-      vol = Math.max(0, vol - step);
+  const fade = useCallback((audio: HTMLAudioElement, target: number, done?: () => void) => {
+    cancelFade();
+    const from = audio.volume;
+    const start = performance.now();
+    timer.current = window.setInterval(() => {
+      const progress = Math.min(1, (performance.now() - start) / 200);
       try {
-        audio.volume = vol;
+        audio.volume = from + (target - from) * progress;
       } catch {
-        clearFade();
-        audio.pause();
-        return;
+        // Mobile platforms can restrict volume changes.
       }
-      if (vol <= 0.02) {
-        clearFade();
-        savedTimeRef.current = audio.currentTime || savedTimeRef.current;
-        audio.pause();
+      if (progress >= 1) {
+        cancelFade();
+        done?.();
       }
-    }, 40);
-  }, [clearFade]);
+    }, 20);
+  }, [cancelFade]);
+
+  const play = useCallback(() => {
+    const audio = player.current;
+    if (!audio || suspended.current || meme.current || !audio.paused) return;
+    try { audio.volume = 0.05; } catch { /* Device volume only */ }
+    // Call play synchronously so that a user gesture can unlock audio.
+    void audio.play().then(() => {
+      if (audio === player.current && !meme.current && !suspended.current) fade(audio, 1);
+    }).catch(() => { /* Retry on the next permitted gesture. */ });
+  }, [fade]);
+
+  const fadeOutAndPause = useCallback((whenPaused: () => void) => {
+    meme.current = true;
+    const audio = player.current;
+    if (!audio || audio.paused) return whenPaused();
+    fade(audio, 0, () => {
+      // Native pause retains the exact playhead, including across loop boundaries.
+      audio.pause();
+      whenPaused();
+    });
+  }, [fade]);
 
   const resumeFromSavedPosition = useCallback(() => {
-    duckedForMemeRef.current = false;
-    clearFade();
-    const audio = audioRef.current;
-    if (!audio || !canPlayNow()) return;
-
-    try {
-      if (savedTimeRef.current > 0 && Number.isFinite(savedTimeRef.current)) {
-        audio.currentTime = savedTimeRef.current;
-      }
-    } catch {
-      // Seek may ignore if metadata not yet loaded
-    }
-
-    audio.muted = false;
-    let targetVol = 0.05;
-    try {
-      audio.volume = targetVol;
-    } catch {
-      // Read-only hardware volume
-    }
-
-    const res = audio.play();
-    if (res && typeof res.catch === 'function') {
-      res.catch(() => {});
-    }
-
-    fadeTimerRef.current = window.setInterval(() => {
-      targetVol = Math.min(1.0, targetVol + 0.12);
-      try {
-        audio.volume = targetVol;
-      } catch {
-        clearFade();
-        return;
-      }
-      if (targetVol >= 0.99) {
-        clearFade();
-      }
-    }, 45);
-  }, [canPlayNow, clearFade]);
+    if (!meme.current) return;
+    meme.current = false;
+    cancelFade();
+    const audio = player.current;
+    if (audio && !audio.paused && !suspended.current) fade(audio, 1);
+    else play();
+  }, [cancelFade, fade, play]);
 
   useEffect(() => {
-    try {
-      window.localStorage.removeItem('cu_music_muted');
-      window.localStorage.removeItem('cu_music_volume');
-    } catch {
-      // Ignore storage access errors
-    }
-
     const audio = new Audio();
-    audio.src = src;
     audio.loop = true;
     audio.preload = 'metadata';
-    audio.muted = false;
-    try {
-      audio.volume = 1.0;
-    } catch {
-      // Ignore
-    }
-    audio.setAttribute('playsinline', 'true');
-    audioRef.current = audio;
-
-    const onError = () => {
-      availableRef.current = false;
-    };
-    const onCanPlay = () => {
-      availableRef.current = true;
-      if (canPlayNow() && audio.paused) {
-        tryPlay();
-      }
-    };
-
-    audio.addEventListener('error', onError);
-    audio.addEventListener('canplay', onCanPlay);
-
-    if (canPlayNow()) {
-      tryPlay();
-    }
-
-    const gestureEvents: Array<keyof WindowEventMap> = [
-      'pointerdown',
-      'click',
-      'touchstart',
-      'keydown',
-    ];
-    const onGesture = () => {
-      if (canPlayNow() && audio.paused) {
-        tryPlay();
-      }
-    };
-    gestureEvents.forEach((ev) => {
-      window.addEventListener(ev, onGesture, { passive: true, capture: true });
-    });
-
+    audio.src = THEME;
+    player.current = audio;
+    const events = ['pointerdown', 'click', 'touchend', 'keydown'];
+    events.forEach(event => window.addEventListener(event, play, { capture: true, passive: true }));
     return () => {
-      clearFade();
-      gestureEvents.forEach((ev) => {
-        window.removeEventListener(ev, onGesture, { capture: true });
-      });
-      audio.removeEventListener('error', onError);
-      audio.removeEventListener('canplay', onCanPlay);
+      events.forEach(event => window.removeEventListener(event, play, true));
+      cancelFade();
+      player.current = null;
       audio.pause();
-      audio.src = '';
-      audioRef.current = null;
+      audio.removeAttribute('src');
+      audio.load();
     };
-  }, [canPlayNow, clearFade, src, tryPlay]);
+  }, [cancelFade, play]);
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (pausedForAdmin || suspendedForIntro) {
-      if (!audio.paused) {
-        savedTimeRef.current = audio.currentTime || savedTimeRef.current;
-        audio.pause();
-      }
-    } else if (canPlayNow() && audio.paused) {
-      tryPlay();
-    }
-  }, [canPlayNow, pausedForAdmin, suspendedForIntro, tryPlay]);
+    suspended.current = pausedForAdmin || suspendedForIntro;
+    if (suspended.current) {
+      if (!meme.current) cancelFade();
+      player.current?.pause();
+    } else play();
+  }, [pausedForAdmin, suspendedForIntro, cancelFade, play]);
 
-  return {
-    attemptStartFromGesture: tryPlay,
-    fadeOutAndPause,
-    resumeFromSavedPosition,
-  };
+  return { attemptStartFromGesture: play, fadeOutAndPause, resumeFromSavedPosition };
 }
