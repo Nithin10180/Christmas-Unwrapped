@@ -2,49 +2,151 @@ import { useCallback, useEffect, useRef } from 'react';
 
 /**
  * Single persistent HTMLAudioElement controller mounted at the application root.
- * Phase 4 behaviour:
- * - Enabled by default at volume 1.0, unmuted, native looping true.
- * - Ignores any legacy localStorage mute/volume keys.
- * - Zero visible music controls anywhere in the UI.
- * - Attempts playback immediately on load; if blocked by browser autoplay policy,
- *   attaches trusted global gesture listeners (pointerdown, click, touchstart, keydown)
- *   so the VERY first permitted interaction (background, snow, input, button) starts playback
- *   synchronously without waiting for form submission.
- * - Never restarts across React screen transitions or Enter Again.
- * - Gracefully handles missing audio files with zero crashes or console noise.
+ * - Never plays during the opening intro video (`suspendedForIntro`).
+ * - Never plays during a gift meme video (`fadeOutAndPause` / `resumeFromSavedPosition`).
+ * - Starts automatically when the opening video finishes & Santa begins arriving (respecting autoplay policy).
+ * - Preserves exact playback position across meme interruptions & React transitions.
+ * - ZERO visible music controls anywhere in the UI.
  */
-export function useBackgroundMusic(pausedForAdmin: boolean): { attemptStartFromGesture: () => void } {
+export interface BackgroundMusicController {
+  attemptStartFromGesture: () => void;
+  fadeOutAndPause: () => void;
+  resumeFromSavedPosition: () => void;
+}
+
+export function useBackgroundMusic(options: {
+  pausedForAdmin: boolean;
+  suspendedForIntro: boolean;
+}): BackgroundMusicController {
+  const { pausedForAdmin, suspendedForIntro } = options;
   const configuredUrl = (import.meta.env.VITE_BACKGROUND_MUSIC_URL as string | undefined)?.trim();
   const src = configuredUrl || '/assets/audio/background/last-christmas-loop.mp3';
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const availableRef = useRef(true);
   const pausedForAdminRef = useRef(pausedForAdmin);
+  const suspendedForIntroRef = useRef(suspendedForIntro);
+  const duckedForMemeRef = useRef(false);
+  const savedTimeRef = useRef(0);
+  const fadeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     pausedForAdminRef.current = pausedForAdmin;
   }, [pausedForAdmin]);
 
+  useEffect(() => {
+    suspendedForIntroRef.current = suspendedForIntro;
+  }, [suspendedForIntro]);
+
+  const clearFade = useCallback(() => {
+    if (fadeTimerRef.current !== null) {
+      window.clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+  }, []);
+
+  const canPlayNow = useCallback(() => {
+    return (
+      availableRef.current &&
+      !pausedForAdminRef.current &&
+      !suspendedForIntroRef.current &&
+      !duckedForMemeRef.current
+    );
+  }, []);
+
   const tryPlay = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !availableRef.current || pausedForAdminRef.current) return;
+    if (!audio || !canPlayNow()) return;
     audio.muted = false;
     try {
       audio.volume = 1.0;
     } catch {
-      // iOS Safari treats hardware volume as read-only — safely ignore
+      // iOS Safari treats volume as read-only
     }
     if (!audio.paused) return;
     const result = audio.play();
     if (result && typeof result.catch === 'function') {
       result.catch(() => {
-        // Autoplay blocked until next trusted gesture — keep listeners armed
+        // Autoplay blocked until next trusted gesture
       });
     }
-  }, []);
+  }, [canPlayNow]);
+
+  const fadeOutAndPause = useCallback(() => {
+    duckedForMemeRef.current = true;
+    clearFade();
+    const audio = audioRef.current;
+    if (!audio || audio.paused) return;
+
+    savedTimeRef.current = audio.currentTime || savedTimeRef.current;
+    let vol = 1.0;
+    try {
+      vol = audio.volume;
+    } catch {
+      audio.pause();
+      return;
+    }
+
+    const step = Math.max(0.08, vol / 8);
+    fadeTimerRef.current = window.setInterval(() => {
+      vol = Math.max(0, vol - step);
+      try {
+        audio.volume = vol;
+      } catch {
+        clearFade();
+        audio.pause();
+        return;
+      }
+      if (vol <= 0.02) {
+        clearFade();
+        savedTimeRef.current = audio.currentTime || savedTimeRef.current;
+        audio.pause();
+      }
+    }, 40);
+  }, [clearFade]);
+
+  const resumeFromSavedPosition = useCallback(() => {
+    duckedForMemeRef.current = false;
+    clearFade();
+    const audio = audioRef.current;
+    if (!audio || !canPlayNow()) return;
+
+    try {
+      if (savedTimeRef.current > 0 && Number.isFinite(savedTimeRef.current)) {
+        audio.currentTime = savedTimeRef.current;
+      }
+    } catch {
+      // Seek may ignore if metadata not yet loaded
+    }
+
+    audio.muted = false;
+    let targetVol = 0.05;
+    try {
+      audio.volume = targetVol;
+    } catch {
+      // Read-only hardware volume
+    }
+
+    const res = audio.play();
+    if (res && typeof res.catch === 'function') {
+      res.catch(() => {});
+    }
+
+    fadeTimerRef.current = window.setInterval(() => {
+      targetVol = Math.min(1.0, targetVol + 0.12);
+      try {
+        audio.volume = targetVol;
+      } catch {
+        clearFade();
+        return;
+      }
+      if (targetVol >= 0.99) {
+        clearFade();
+      }
+    }, 45);
+  }, [canPlayNow, clearFade]);
 
   useEffect(() => {
-    // Remove obsolete mute/volume preferences so default playback is always active
     try {
       window.localStorage.removeItem('cu_music_muted');
       window.localStorage.removeItem('cu_music_volume');
@@ -55,12 +157,12 @@ export function useBackgroundMusic(pausedForAdmin: boolean): { attemptStartFromG
     const audio = new Audio();
     audio.src = src;
     audio.loop = true;
-    audio.preload = 'auto';
+    audio.preload = 'metadata';
     audio.muted = false;
     try {
       audio.volume = 1.0;
     } catch {
-      // Ignore read-only volume
+      // Ignore
     }
     audio.setAttribute('playsinline', 'true');
     audioRef.current = audio;
@@ -70,7 +172,7 @@ export function useBackgroundMusic(pausedForAdmin: boolean): { attemptStartFromG
     };
     const onCanPlay = () => {
       availableRef.current = true;
-      if (!pausedForAdminRef.current && audio.paused) {
+      if (canPlayNow() && audio.paused) {
         tryPlay();
       }
     };
@@ -78,10 +180,10 @@ export function useBackgroundMusic(pausedForAdmin: boolean): { attemptStartFromG
     audio.addEventListener('error', onError);
     audio.addEventListener('canplay', onCanPlay);
 
-    // 1) Attempt immediate autoplay on load
-    tryPlay();
+    if (canPlayNow()) {
+      tryPlay();
+    }
 
-    // 2) Keep global trusted gesture listeners active until playback succeeds (and retry if needed)
     const gestureEvents: Array<keyof WindowEventMap> = [
       'pointerdown',
       'click',
@@ -89,8 +191,7 @@ export function useBackgroundMusic(pausedForAdmin: boolean): { attemptStartFromG
       'keydown',
     ];
     const onGesture = () => {
-      if (!availableRef.current || pausedForAdminRef.current) return;
-      if (audio.paused) {
+      if (canPlayNow() && audio.paused) {
         tryPlay();
       }
     };
@@ -99,6 +200,7 @@ export function useBackgroundMusic(pausedForAdmin: boolean): { attemptStartFromG
     });
 
     return () => {
+      clearFade();
       gestureEvents.forEach((ev) => {
         window.removeEventListener(ev, onGesture, { capture: true });
       });
@@ -108,17 +210,24 @@ export function useBackgroundMusic(pausedForAdmin: boolean): { attemptStartFromG
       audio.src = '';
       audioRef.current = null;
     };
-  }, [src, tryPlay]);
+  }, [canPlayNow, clearFade, src, tryPlay]);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (pausedForAdmin) {
-      audio.pause();
-    } else if (availableRef.current && audio.paused) {
+    if (pausedForAdmin || suspendedForIntro) {
+      if (!audio.paused) {
+        savedTimeRef.current = audio.currentTime || savedTimeRef.current;
+        audio.pause();
+      }
+    } else if (canPlayNow() && audio.paused) {
       tryPlay();
     }
-  }, [pausedForAdmin, tryPlay]);
+  }, [canPlayNow, pausedForAdmin, suspendedForIntro, tryPlay]);
 
-  return { attemptStartFromGesture: tryPlay };
+  return {
+    attemptStartFromGesture: tryPlay,
+    fadeOutAndPause,
+    resumeFromSavedPosition,
+  };
 }

@@ -1,6 +1,8 @@
 # Exclude non-production files and unverified commercial audio from Vercel uploads
 references/
 *.mp4
+!frontend/public/videos/intro/101.mp4
+!frontend/public/videos/gifts/gift-*.mp4
 *.mov
 *.webm
 frontend/public/assets/audio/background/*.mp3

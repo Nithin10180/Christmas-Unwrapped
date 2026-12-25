@@ -7,6 +7,7 @@ import { prefersReducedMotion } from '../../utils/device';
 import { generateGoldenTicketPng } from '../../utils/goldenTicketPng';
 import { generateGiftCardPng } from '../../utils/greetingCardPng';
 import { ButterflyExperience } from './ButterflyExperience';
+import { GiftMemeModal } from './GiftMemeModal';
 import { GiftTitleReveal } from './GiftTitleReveal';
 import { PersonalisedChristmasLetter } from './PersonalisedChristmasLetter';
 import { UniversalChristmasEnvelope } from './UniversalChristmasEnvelope';
@@ -30,6 +31,9 @@ interface GiftExperienceProps {
   senderName: string;
   personalMessage?: string | null;
   isPreview?: boolean;
+  initialOpenMeme?: boolean;
+  onMemeAudioStart?: () => void;
+  onMemeAudioEnd?: () => void;
   onReplayDelivery?: () => void;
   onSendToFriend?: () => void;
   onEnterAgain?: () => void;
@@ -51,17 +55,21 @@ export function GiftExperience({
   senderName,
   personalMessage,
   isPreview = false,
+  initialOpenMeme = false,
+  onMemeAudioStart,
+  onMemeAudioEnd,
   onReplayDelivery,
   onSendToFriend,
   onEnterAgain,
   onClosePreview,
 }: GiftExperienceProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const [stage, setStage] = useState<Stage>('physical');
+  const [stage, setStage] = useState<Stage>(initialOpenMeme ? 'letter' : 'physical');
   const [replayNonce, setReplayNonce] = useState(0);
   const [envelopeOpening, setEnvelopeOpening] = useState(false);
   const [butterflySkipNonce, setButterflySkipNonce] = useState(0);
   const [butterflyOrigin, setButterflyOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [memeOpen, setMemeOpen] = useState(initialOpenMeme);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -77,10 +85,11 @@ export function GiftExperience({
   );
 
   useEffect(() => {
-    setStage('physical');
+    setStage(initialOpenMeme ? 'letter' : 'physical');
     setEnvelopeOpening(false);
     setButterflyOrigin(null);
-  }, [giftId, replayNonce]);
+    setMemeOpen(initialOpenMeme);
+  }, [giftId, initialOpenMeme, replayNonce]);
 
   useEffect(() => {
     if (!wrapRef.current || prefersReducedMotion()) return;
@@ -277,7 +286,7 @@ export function GiftExperience({
                   className="btn-burgundy-luxe mt-4 inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 text-sm font-medium tracking-wide text-[#F5EFE5]"
                 >
                   <Mail className="h-4 w-4 text-[#E8D3AA]" />
-                  <span>Open Your Personal Letter →</span>
+                  <span>Open Your Christmas Letter →</span>
                 </button>
               )}
             </div>
@@ -322,9 +331,11 @@ export function GiftExperience({
               paragraphs={greeting.paragraphs}
               senderName={senderName}
               personalMessage={personalMessage}
+              hasMemeVideo={Boolean(config.video)}
               isGoldenTreasure={isGoldenTreasure}
               saving={saving}
               feedback={feedback}
+              onWatchMeme={() => setMemeOpen(true)}
               onReplayButterflies={handleReplayButterflies}
               onReplayGift={handleReplayGift}
               onSaveCard={() => void handleSaveCard()}
@@ -345,6 +356,19 @@ export function GiftExperience({
         origin={butterflyOrigin}
         skipNonce={butterflySkipNonce}
         onComplete={handleButterfliesComplete}
+      />
+
+      {/* Full-screen lazy-loaded Gift Meme Video Overlay (ducks & resumes BGM automatically!) */}
+      <GiftMemeModal
+        open={memeOpen}
+        videoUrl={config.video}
+        giftNumber={config.number}
+        giftTitle={config.title}
+        isGoldenTreasure={isGoldenTreasure}
+        onClose={() => setMemeOpen(false)}
+        onSendToFriend={isPreview ? undefined : onSendToFriend}
+        onAudioStart={() => onMemeAudioStart?.()}
+        onAudioEnd={() => onMemeAudioEnd?.()}
       />
     </>
   );

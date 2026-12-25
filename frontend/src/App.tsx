@@ -2,8 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import gsap from 'gsap';
 import { Download, Gift, Loader2, LogIn, RotateCw, Share2, Sparkles } from 'lucide-react';
 import { ChristmasBackground } from './components/ChristmasBackground/ChristmasBackground';
+import {
+  MagicalChristmasTree,
+  type MagicalTreeHandle,
+} from './components/ChristmasTree3D/MagicalChristmasTree';
 import { GiftExperience } from './components/GiftExperiences/GiftExperience';
 import { GreetingCard } from './components/GreetingCard/GreetingCard';
+import { IntroVideo } from './components/IntroVideo/IntroVideo';
 import { InviteEnvelope } from './components/InviteEnvelope/InviteEnvelope';
 import { ProfileMenu } from './components/ProfileMenu/ProfileMenu';
 import { SantaSkyFlyby } from './components/SantaFlyby/SantaSkyFlyby';
@@ -68,12 +73,22 @@ const PHASE_CAPTIONS: Partial<Record<ExperiencePhase, string>> = {
 
 export default function App() {
   const snowRef = useRef<SnowControllerHandle | null>(null);
+  const treeRef = useRef<MagicalTreeHandle | null>(null);
   const carouselSectionRef = useRef<HTMLDivElement | null>(null);
   const claimLockRef = useRef(false);
   const activeRequestIdRef = useRef<string | null>(null);
   const skipTimerRef = useRef<number | null>(null);
 
   const [booting, setBooting] = useState(true);
+  const [introStage, setIntroStage] = useState<'video' | 'santa' | 'done'>(() => {
+    if (parseDevPreviewGift() || parseInviteIdFromUrl()) return 'done';
+    try {
+      if (window.sessionStorage.getItem('cu_intro_seen_v1') === '1') return 'done';
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'video';
+  });
   const [view, setView] = useState<AppRouteView>('welcome');
   const [phase, setPhase] = useState<ExperiencePhase>('WELCOME');
   const [formKey, setFormKey] = useState(0);
@@ -87,6 +102,7 @@ export default function App() {
   const [shakeImpulse, setShakeImpulse] = useState<{ id: number; strength: number } | null>(null);
 
   const [showGreeting, setShowGreeting] = useState(false);
+  const [openMemeDirectly, setOpenMemeDirectly] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [totpRequired, setTotpRequired] = useState(false);
 
@@ -98,8 +114,11 @@ export default function App() {
   const [previewInvitation, setPreviewInvitation] = useState<ActiveInvitation | null>(null);
   const [devPreviewGift, setDevPreviewGift] = useState<GiftId | null>(() => parseDevPreviewGift());
 
-  // Persistent automatic looping background audio (volume 1.0, unmuted, ZERO visible UI controls!)
-  const music = useBackgroundMusic(view === 'admin-dashboard');
+  // Persistent automatic looping background audio (silent during 101.mp4 intro & meme videos!)
+  const music = useBackgroundMusic({
+    pausedForAdmin: view === 'admin-dashboard',
+    suspendedForIntro: introStage === 'video',
+  });
 
   const effectiveSenderName = activeInvitation?.senderName?.trim() || SITE_CONFIG.defaultSenderName;
   const effectivePersonalMsg = activeInvitation?.personalMessage?.trim() || null;
@@ -142,12 +161,14 @@ export default function App() {
 
         if (adminRes?.totpRequired) setTotpRequired(true);
         if (adminRes?.authenticated) {
+          setIntroStage('done');
           setView('admin-dashboard');
           setBooting(false);
           return;
         }
 
         if (sessionRes?.authenticated && sessionRes.visitor) {
+          setIntroStage('done');
           setAuthenticated(true);
           setVisitorName(sessionRes.visitor.name);
           if (sessionRes.assignedGift) {
@@ -247,6 +268,21 @@ export default function App() {
           : null
       );
       setAssignedGift(res.assignedGift);
+      // Fire magical golden trail from Christmas tree star straight toward the winning gift box!
+      const starPt = treeRef.current?.getStarScreenPos();
+      if (starPt && starPt.x > 0 && starPt.y > 0) {
+        snowRef.current?.emitStarTrail(
+          starPt.x,
+          starPt.y,
+          window.innerWidth * 0.5,
+          window.innerHeight * 0.48,
+          res.assignedGift.giftId === 'gift_10'
+        );
+      }
+      if (res.assignedGift.giftId === 'gift_10') {
+        snowRef.current?.emitGoldenSnowShift(5200);
+        snowRef.current?.emitGoldenBurst(window.innerWidth * 0.5, window.innerHeight * 0.42);
+      }
       setDeliveryRunId((r) => r + 1);
     } catch (err) {
       setClaimError(
@@ -301,9 +337,59 @@ export default function App() {
 
   const handleViewMyGift = useCallback(() => {
     if (!assignedGift) return;
+    setOpenMemeDirectly(false);
     setPhase('GIFT_REVEALED');
     setShowGreeting(true);
   }, [assignedGift]);
+
+  const handleWatchMyMeme = useCallback(() => {
+    if (!assignedGift) return;
+    setOpenMemeDirectly(true);
+    setPhase('GIFT_REVEALED');
+    setShowGreeting(true);
+  }, [assignedGift]);
+
+  const handleIntroVideoComplete = useCallback(() => {
+    try {
+      window.sessionStorage.setItem('cu_intro_seen_v1', '1');
+    } catch {
+      // Ignore storage access errors
+    }
+    if (prefersReducedMotion()) {
+      setIntroStage('done');
+    } else {
+      setIntroStage('santa');
+    }
+  }, []);
+
+  const handleSantaSprinkleToStar = useCallback((sx: number, sy: number) => {
+    const starPt = treeRef.current?.getStarScreenPos() ?? {
+      x: window.innerWidth * 0.72,
+      y: window.innerHeight * 0.24,
+    };
+    snowRef.current?.emitStarTrail(sx, sy, starPt.x, starPt.y, true);
+    window.setTimeout(() => {
+      treeRef.current?.igniteFromDust();
+      snowRef.current?.emitGoldenSnowShift(3600);
+    }, 380);
+  }, []);
+
+  const handleSantaIntroComplete = useCallback(() => {
+    treeRef.current?.igniteFromDust();
+    setIntroStage('done');
+  }, []);
+
+  const handleStarInteract = useCallback((sx: number, sy: number) => {
+    snowRef.current?.emitGoldenBurst(sx, sy);
+    snowRef.current?.emitGoldenSnowShift(4800);
+    snowRef.current?.emitStarTrail(
+      window.innerWidth * 0.12,
+      window.innerHeight * 0.14,
+      window.innerWidth * 0.88,
+      window.innerHeight * 0.06,
+      false
+    );
+  }, []);
 
   const handleDownloadGreetingDirect = useCallback(async () => {
     if (!assignedGift) return;
@@ -360,6 +446,7 @@ export default function App() {
     setVisitorName('');
     setAssignedGift(null);
     setShowGreeting(false);
+    setOpenMemeDirectly(false);
     setDeliveryRunId(0);
     setClaimError(null);
     claimLockRef.current = false;
@@ -370,6 +457,7 @@ export default function App() {
   }, []);
 
   const isOverlayOpen =
+    introStage !== 'done' ||
     phase === 'GIFT_UNWRAPPING' ||
     showGreeting ||
     showEnvelope ||
@@ -378,30 +466,61 @@ export default function App() {
   const isAdminView = view === 'admin-dashboard' || view === 'admin-verify';
   const showProfileButton =
     !booting &&
+    introStage === 'done' &&
     !isAdminView &&
     !showEnvelope &&
     !showGreeting &&
     !previewInvitation &&
     !devPreviewGift;
 
-  // Dedicated opening-screen 3D Santa Flyby active strictly on Welcome (NEVER two Santas simultaneously!)
+  // Dedicated opening-screen 3D Santa Flyby active during 'santa' intro & on Welcome (NEVER two Santas simultaneously!)
   const showWelcomeSantaFlyby =
     !booting &&
+    introStage !== 'video' &&
     view === 'welcome' &&
     !showEnvelope &&
     !previewInvitation &&
     !devPreviewGift &&
     !showSendModal;
 
+  const showChristmasTree =
+    !booting &&
+    introStage !== 'video' &&
+    (view === 'welcome' || view === 'carousel') &&
+    !isAdminView &&
+    !showGreeting &&
+    !devPreviewGift;
+
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#050A12]">
+      {/* Opening Full-Screen Mouse Introduction Video (101.mp4 — once per tab session!) */}
+      {!booting && introStage === 'video' && (
+        <IntroVideo
+          onComplete={handleIntroVideoComplete}
+          onWarmup={() => {
+            // Preload carousel & Santa textures passively during intro video playback
+            void import('./components/GiftCarousel3D/GiftCarousel3D');
+          }}
+        />
+      )}
+
       {/* Persistent Alpine Village Backdrop */}
       <ChristmasBackground
         dimmed={phase === 'GIFT_UNWRAPPING' || showGreeting}
         carouselMode={view === 'carousel' && !showGreeting}
       />
 
-      {/* Cinematic Opening-Screen 3D Santa Flyby (Path A -> B -> C + Optional Rear-Camera Sleigh Ride!) */}
+      {/* Interactive 3D Christmas Tree & Brightest Magical Golden Star */}
+      <MagicalChristmasTree
+        ref={treeRef}
+        visible={showChristmasTree}
+        awaitingIgnition={introStage !== 'done'}
+        interactive={introStage === 'done' && view === 'welcome' && !showEnvelope && !showSendModal}
+        subtle={view === 'carousel'}
+        onStarInteract={handleStarInteract}
+      />
+
+      {/* Cinematic Opening-Screen 3D Santa Flyby (5s intro dust-to-star -> ambient flybys + optional rear-camera ride!) */}
       <div className={ridingSanta ? 'pointer-events-none fixed inset-0 z-[36] bg-[#040914]/[0.96] transition-opacity duration-500' : 'pointer-events-none fixed inset-0 z-[14] opacity-0'}>
         <div
           className="h-full w-full"
@@ -414,14 +533,17 @@ export default function App() {
       <div className={ridingSanta ? 'pointer-events-none fixed inset-0 z-[38]' : 'pointer-events-none fixed inset-0 z-[15]'}>
         <SantaSkyFlyby
           active={showWelcomeSantaFlyby}
+          introMode={introStage === 'santa'}
           rideNonce={rideNonce}
           onNearPass={handleSantaNearPass}
+          onSprinkleToStar={handleSantaSprinkleToStar}
+          onIntroComplete={handleSantaIntroComplete}
           onRideStateChange={setRidingSanta}
         />
       </div>
 
       {/* Discreet Optional "Ride With Santa" toggle cleanly aligned opposite Menu on mobile / beside Menu on desktop */}
-      {showWelcomeSantaFlyby && (
+      {showWelcomeSantaFlyby && introStage === 'done' && (
         <div
           data-snow-ignore="true"
           className="fixed left-3.5 top-[max(0.85rem,env(safe-area-inset-top))] z-[46] sm:left-auto sm:right-[124px] sm:top-[max(1.25rem,env(safe-area-inset-top))]"
@@ -484,15 +606,21 @@ export default function App() {
           />
         )}
 
-        {/* Welcome / Visitor Entry */}
+        {/* Welcome / Visitor Entry (fades gracefully into view after Santa's opening sky ride!) */}
         {!booting && (view === 'welcome' || view === 'admin-verify') && (
-          <WelcomeForm
-            key={formKey}
-            invitation={activeInvitation}
-            onGestureStart={music.attemptStartFromGesture}
-            onEntered={handleVisitorEntered}
-            onAdminChallenge={() => void handleAdminChallenge()}
-          />
+          <div
+            className={`transition-opacity duration-700 ${
+              introStage === 'done' ? 'opacity-100' : 'pointer-events-none opacity-0'
+            }`}
+          >
+            <WelcomeForm
+              key={formKey}
+              invitation={activeInvitation}
+              onGestureStart={music.attemptStartFromGesture}
+              onEntered={handleVisitorEntered}
+              onAdminChallenge={() => void handleAdminChallenge()}
+            />
+          </div>
         )}
 
         {/* Active-Session Refresh Summary (NO recovery code or login wall — offers Enter Again!) */}
@@ -526,8 +654,25 @@ export default function App() {
                   className="btn-burgundy-luxe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-sm font-medium text-[#F5EFE5]"
                 >
                   <Sparkles className="h-4 w-4 text-[#E8D3AA]" />
-                  View My Gift
+                  View My Gift Again
                 </button>
+
+                {assignedGift && (
+                  <button
+                    type="button"
+                    onClick={handleWatchMyMeme}
+                    className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full text-xs font-bold tracking-wide ${
+                      assignedGift.giftId === 'gift_10'
+                        ? 'btn-meme-royal-gold text-[#3B180E]'
+                        : 'btn-meme-red-gold text-[#FFF8EB]'
+                    }`}
+                  >
+                    <Gift className="h-4 w-4" />
+                    {assignedGift.giftId === 'gift_10'
+                      ? 'Unlock Your Golden Surprise'
+                      : 'Watch Your Gift Meme'}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -665,13 +810,16 @@ export default function App() {
           </div>
         )}
 
-        {/* Revealed Unique Interactive Gift Experience (Gifts 01–10 + Universal Envelopes + Large Butterflies!) */}
+        {/* Revealed Unique Interactive Gift Experience (Gifts 01–10 + Universal Envelopes + Large Butterflies + Meme Player!) */}
         {!booting && showGreeting && assignedGift && (
           <GiftExperience
             giftId={assignedGift.giftId}
             recipientName={visitorName}
             senderName={effectiveSenderName}
             personalMessage={effectivePersonalMsg}
+            initialOpenMeme={openMemeDirectly}
+            onMemeAudioStart={music.fadeOutAndPause}
+            onMemeAudioEnd={music.resumeFromSavedPosition}
             onReplayDelivery={handleReplayDelivery}
             onSendToFriend={() => setShowSendModal(true)}
             onEnterAgain={() => void handleEnterAgain()}
@@ -685,6 +833,8 @@ export default function App() {
             recipientName="Alex"
             senderName={SITE_CONFIG.defaultSenderName}
             isPreview
+            onMemeAudioStart={music.fadeOutAndPause}
+            onMemeAudioEnd={music.resumeFromSavedPosition}
             onClosePreview={() => setDevPreviewGift(null)}
           />
         )}

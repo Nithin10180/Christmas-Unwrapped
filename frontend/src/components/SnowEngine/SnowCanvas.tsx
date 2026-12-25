@@ -164,6 +164,10 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
   const lampTintRef = useRef(enableLampTint);
   const impactCbRef = useRef(onSnowballImpact);
   const swirlPulseRef = useRef(0);
+  const goldenSnowUntilRef = useRef(0);
+  const starTrailsRef = useRef<
+    Array<{ x0: number; y0: number; x1: number; y1: number; life: number; maxLife: number; royal: boolean }>
+  >([]);
   const wakeImpulsesRef = useRef<Array<{ x: number; y: number; life: number }>>([]);
 
   const [showHint, setShowHint] = useState(true);
@@ -220,6 +224,25 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
         speed: 138,
         goldenMix: true,
         upwardBias: 80,
+      });
+    },
+    emitGoldenSnowShift(durationMs = 4800) {
+      goldenSnowUntilRef.current = performance.now() + durationMs;
+    },
+    emitStarTrail(fromX: number, fromY: number, toX: number, toY: number, isRoyal = false) {
+      starTrailsRef.current.push({
+        x0: fromX,
+        y0: fromY,
+        x1: toX,
+        y1: toY,
+        life: 0,
+        maxLife: isRoyal ? 1.15 : 0.85,
+        royal: isRoyal,
+      });
+      snowballRef.current.spawnBurst(fromX, fromY, isRoyal ? 36 : 18, {
+        speed: isRoyal ? 190 : 120,
+        goldenMix: true,
+        upwardBias: 45,
       });
     },
     emitSwirlTransition() {
@@ -687,8 +710,8 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
           continue;
         }
 
-        let isWarmLit = false;
-        if (lampTintRef.current) {
+        let isWarmLit = ts < goldenSnowUntilRef.current;
+        if (!isWarmLit && lampTintRef.current) {
           const lx = p.x - lampX;
           const ly = p.y - lampY;
           isWarmLit = lx * lx + ly * ly < lampRSq;
@@ -717,6 +740,43 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       }
 
       ctx.globalAlpha = 1;
+
+      // Render animated golden star-to-gift / Santa-to-tree trails
+      const trails = starTrailsRef.current;
+      for (let t = trails.length - 1; t >= 0; t--) {
+        const tr = trails[t];
+        tr.life += dt;
+        if (tr.life >= tr.maxLife) {
+          snowballRef.current.spawnBurst(tr.x1, tr.y1, tr.royal ? 42 : 20, {
+            speed: tr.royal ? 185 : 115,
+            goldenMix: true,
+            upwardBias: 55,
+          });
+          trails.splice(t, 1);
+          continue;
+        }
+        const u = tr.life / tr.maxLife;
+        const cx = (tr.x0 + tr.x1) * 0.5;
+        const cy = Math.min(tr.y0, tr.y1) - (tr.royal ? 110 : 75);
+        const px = (1 - u) * (1 - u) * tr.x0 + 2 * (1 - u) * u * cx + u * u * tr.x1;
+        const py = (1 - u) * (1 - u) * tr.y0 + 2 * (1 - u) * u * cy + u * u * tr.y1;
+        if (Math.random() < 0.85) {
+          snowballRef.current.spawnBurst(px, py, tr.royal ? 3 : 1, {
+            speed: 44,
+            goldenMix: true,
+            upwardBias: 18,
+          });
+        }
+        const g = ctx.createRadialGradient(px, py, 0, px, py, tr.royal ? 24 : 15);
+        g.addColorStop(0, 'rgba(255,250,224,0.98)');
+        g.addColorStop(0.42, 'rgba(244,210,126,0.65)');
+        g.addColorStop(1, 'rgba(212,175,117,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, tr.royal ? 24 : 15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       snowMap.render(ctx);
       snowballRef.current.render(ctx);
     };

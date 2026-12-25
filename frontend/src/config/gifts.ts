@@ -89,7 +89,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'A Warm Christmas Hug',
     subtitle: 'Because everyone deserves a little extra warmth.',
     description: 'A comforting plush teddy bear offering a warm virtual hug.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'TeddyBear', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-01.mp4', customComponent: 'TeddyBear', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #6E1D2C 0%, #4C111E 56%, #330A13 100%)',
       flapGradient: 'linear-gradient(180deg, #872638 0%, #521320 100%)',
@@ -115,7 +115,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'A Bouquet of Happiness',
     subtitle: 'May beautiful things bloom in your life.',
     description: 'A luxury bouquet of layered deep-red roses wrapped in champagne satin.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'RoseBouquet', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-02.mp4', customComponent: 'RoseBouquet', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #9E263D 0%, #721728 55%, #4A0D18 100%)',
       flapGradient: 'linear-gradient(180deg, #B6324B 0%, #7D1B2D 100%)',
@@ -141,7 +141,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'Luxury Chocolate Hamper',
     subtitle: 'A little sweetness, especially for you.',
     description: 'A velvet assortment of artisanal chocolates with uplifting notes.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'ChocolateBox', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-03.mp4', customComponent: 'ChocolateBox', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #4E2C1B 0%, #341A0F 58%, #1F0E08 100%)',
       flapGradient: 'linear-gradient(180deg, #623924 0%, #3A1E11 100%)',
@@ -167,7 +167,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'Magical Christmas Snow Globe',
     subtitle: 'A beautiful memory captured in a little world.',
     description: 'A crystal snow globe engraved with your name.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'SnowGlobe', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-04.mp4', customComponent: 'SnowGlobe', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #DDECF8 0%, #B4D0EA 56%, #88AED4 100%)',
       flapGradient: 'linear-gradient(180deg, #EAF4FC 0%, #A9C8E4 100%)',
@@ -193,7 +193,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'Christmas Celebration Cake',
     subtitle: 'Every little victory deserves a celebration.',
     description: 'A layered patisserie Christmas cake ready for a wish.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'ChristmasCake', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-05.mp4', customComponent: 'ChristmasCake', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #FAF4EB 0%, #EFE3D2 56%, #DFCBB1 100%)',
       flapGradient: 'linear-gradient(180deg, #FFFFFF 0%, #E7D6C0 100%)',
@@ -219,7 +219,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'A Light of Hope',
     subtitle: 'Even the smallest light can brighten the darkest night.',
     description: 'An ivory glass candle that flickers softly in the winter night.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'ChristmasCandle', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-06.mp4', customComponent: 'ChristmasCandle', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #EFE0BE 0%, #D5BC8A 56%, #AE915C 100%)',
       flapGradient: 'linear-gradient(180deg, #F6E9CB 0%, #C8AB74 100%)',
@@ -245,7 +245,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'The Golden Wishing Star',
     subtitle: 'A little magic for your biggest dreams.',
     description: 'A dimensional champagne-gold star to carry your private wish.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'WishingStar', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-07.mp4', customComponent: 'WishingStar', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #162B50 0%, #0D1A36 56%, #070E20 100%)',
       flapGradient: 'linear-gradient(180deg, #1E3866 0%, #0F2042 100%)',
@@ -271,7 +271,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'A Christmas Blessing',
     subtitle: 'May peace, faith and happiness surround you.',
     description: 'A serene golden cross beneath heavenly light rays and a star.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'ChristmasBlessing', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-08.mp4', customComponent: 'ChristmasBlessing', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #FFFFFF 0%, #F4EFE6 56%, #E5DCCB 100%)',
       flapGradient: 'linear-gradient(180deg, #FFFFFF 0%, #EBE3D4 100%)',
@@ -297,7 +297,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'A Cup of Comfort',
     subtitle: 'A little warmth for your heart and soul.',
     description: 'A ceramic mug of steaming hot chocolate bearing your name.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'HotChocolate', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-09.mp4', customComponent: 'HotChocolate', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(155deg, #644230 0%, #482D1F 56%, #2F1C12 100%)',
       flapGradient: 'linear-gradient(180deg, #77503A 0%, #4D3020 100%)',
@@ -323,7 +323,7 @@ export const GIFTS_CONFIG: readonly GiftConfigEntry[] = [
     title: 'The Golden Christmas Treasure',
     subtitle: 'Something extraordinary for someone special.',
     description: 'A royal mahogany-and-gold treasure chest holding a crystal star, golden ticket, and exclusive golden envelope.',
-    image: null, gif: null, audio: null, video: null, customComponent: 'GoldenTreasureChest', isConfigured: true,
+    image: null, gif: null, audio: null, video: '/videos/gifts/gift-10.mp4', customComponent: 'GoldenTreasureChest', isConfigured: true,
     envelope: {
       bodyGradient: 'linear-gradient(150deg, #F6E4B4 0%, #D5AB5E 50%, #9E742E 100%)',
       flapGradient: 'linear-gradient(180deg, #FBEBC2 0%, #C89948 100%)',

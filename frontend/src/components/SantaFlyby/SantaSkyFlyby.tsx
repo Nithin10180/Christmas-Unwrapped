@@ -7,9 +7,13 @@ import { createGoldenMoteTexture, createLuxuryEnvMap } from '../GiftCarousel3D/t
 interface SantaSkyFlybyProps {
   /** Only active on welcome screen so there are NEVER two Santas simultaneously! */
   active: boolean;
+  /** Runs the ~5.0s opening cinematic sky ride ONCE immediately after 101.mp4 finishes */
+  introMode?: boolean;
   /** Optional trigger to jump immediately into the cinematic rear-camera sleigh ride ("Ride With Santa"). */
   rideNonce?: number;
   onNearPass?: (screenX: number, screenY: number) => void;
+  onSprinkleToStar?: (fromScreenX: number, fromScreenY: number) => void;
+  onIntroComplete?: () => void;
   onRideStateChange?: (riding: boolean) => void;
 }
 
@@ -79,13 +83,19 @@ function detectWebGL(): boolean {
  */
 export function SantaSkyFlyby({
   active,
+  introMode = false,
   rideNonce = 0,
   onNearPass,
+  onSprinkleToStar,
+  onIntroComplete,
   onRideStateChange,
 }: SantaSkyFlybyProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const onNearPassRef = useRef(onNearPass);
+  const onSprinkleRef = useRef(onSprinkleToStar);
+  const onIntroCompleteRef = useRef(onIntroComplete);
   const onRideStateRef = useRef(onRideStateChange);
+  const introModeRef = useRef(introMode);
   const rideTriggerRef = useRef(0);
   const handledRideRef = useRef(0);
 
@@ -93,8 +103,17 @@ export function SantaSkyFlyby({
     onNearPassRef.current = onNearPass;
   }, [onNearPass]);
   useEffect(() => {
+    onSprinkleRef.current = onSprinkleToStar;
+  }, [onSprinkleToStar]);
+  useEffect(() => {
+    onIntroCompleteRef.current = onIntroComplete;
+  }, [onIntroComplete]);
+  useEffect(() => {
     onRideStateRef.current = onRideStateChange;
   }, [onRideStateChange]);
+  useEffect(() => {
+    introModeRef.current = introMode;
+  }, [introMode]);
   useEffect(() => {
     if (rideNonce > handledRideRef.current) {
       handledRideRef.current = rideNonce;
@@ -249,7 +268,10 @@ export function SantaSkyFlyby({
     const pathOrder: FlightPathId[] = ['A', 'B', 'C'];
     let pathIndex = 0;
     let currentCurve = buildFlightCurve('A', isMobile);
-    let flightDuration = 14.5;
+    let isIntroRun = introModeRef.current;
+    let sprinkledDone = false;
+    let introDoneFired = false;
+    let flightDuration = isIntroRun ? 5.2 : 14.5;
     let flightElapsed = 0;
     let flightStartTs: number | null = null;
     let inFlight = true;
@@ -431,6 +453,15 @@ export function SantaSkyFlyby({
 
       rig.updateAnimation(totalElapsed, waveWindow, 9.6);
 
+      // During opening 5s intro flight, sprinkle magical golden dust toward the Christmas Tree star at ~60% progress!
+      if (isIntroRun && !sprinkledDone && t >= 0.56) {
+        sprinkledDone = true;
+        projected.copy(pos).project(camera);
+        const sx = (projected.x * 0.5 + 0.5) * width;
+        const sy = (-projected.y * 0.5 + 0.5) * height;
+        onSprinkleRef.current?.(sx, sy);
+      }
+
       if (currentPid === 'A' && t > 0.34 && t < 0.74 && totalElapsed - lastDisturb > 0.14) {
         lastDisturb = totalElapsed;
         projected.copy(pos).project(camera);
@@ -442,9 +473,14 @@ export function SantaSkyFlyby({
       renderer.render(scene, camera);
 
       if (flightElapsed >= flightDuration) {
+        if (isIntroRun && !introDoneFired) {
+          introDoneFired = true;
+          isIntroRun = false;
+          onIntroCompleteRef.current?.();
+        }
         inFlight = false;
         rig.root.visible = false;
-        waitTimer = 30 + Math.random() * 18;
+        waitTimer = 28 + Math.random() * 16;
       }
     };
 

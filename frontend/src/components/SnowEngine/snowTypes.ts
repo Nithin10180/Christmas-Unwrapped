@@ -28,6 +28,8 @@ export interface SnowVortex {
 export interface SnowControllerHandle {
   emitRimBurst: (centerX: number, centerY: number, radius: number) => void;
   emitGoldenBurst: (centerX: number, centerY: number) => void;
+  emitGoldenSnowShift: (durationMs?: number) => void;
+  emitStarTrail: (fromX: number, fromY: number, toX: number, toY: number, isRoyal?: boolean) => void;
   emitSwirlTransition: () => void;
   emitWakeImpulse: (x: number, y: number) => void;
 }

@@ -234,12 +234,73 @@
   animation: shootingStarGlide 24s ease-out infinite;
 }
 
+/* Glowing Gift Meme Call-to-Action Buttons */
+.btn-meme-red-gold {
+  background: linear-gradient(125deg, #b81f38 0%, #8e162a 42%, #c9973e 100%);
+  border: 1.5px solid rgba(252, 230, 168, 0.92);
+  box-shadow: 0 10px 28px rgba(120, 28, 45, 0.5), 0 0 22px rgba(232, 196, 112, 0.34);
+}
+
+.btn-meme-royal-gold {
+  background: linear-gradient(125deg, #fff0ba 0%, #e4b650 38%, #f8e3a2 68%, #bc8524 100%);
+  border: 1.5px solid rgba(255, 250, 224, 0.98);
+  box-shadow: 0 10px 30px rgba(196, 146, 48, 0.55), 0 0 28px rgba(255, 232, 148, 0.48);
+}
+
+@keyframes memeSheen {
+  0%, 62% { transform: translateX(-120%) skewX(-16deg); }
+  100% { transform: translateX(135%) skewX(-16deg); }
+}
+
+@keyframes memeAuraPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.98); }
+  50% { opacity: 0.88; transform: scale(1.03); }
+}
+
+@keyframes floatSpark {
+  0%, 100% { transform: translateY(0) scale(0.85); opacity: 0.4; }
+  50% { transform: translateY(-7px) scale(1.15); opacity: 0.95; }
+}
+
+@keyframes giftSubtleBounce {
+  0%, 72%, 100% { transform: translateY(0) rotate(0deg); }
+  80% { transform: translateY(-3px) rotate(-6deg); }
+  88% { transform: translateY(-1px) rotate(5deg); }
+}
+
+.anim-meme-aura-red {
+  background: radial-gradient(ellipse, rgba(212, 175, 117, 0.58) 0%, rgba(168, 34, 56, 0.46) 55%, transparent 78%);
+  animation: memeAuraPulse 3.2s ease-in-out infinite;
+}
+
+.anim-meme-aura-gold {
+  background: radial-gradient(ellipse, rgba(255, 235, 160, 0.78) 0%, rgba(212, 168, 66, 0.5) 58%, transparent 78%);
+  animation: memeAuraPulse 2.8s ease-in-out infinite;
+}
+
+.anim-meme-sheen {
+  animation: memeSheen 4.4s ease-in-out infinite;
+}
+
+.anim-float-spark {
+  animation: floatSpark 2.8s ease-in-out infinite;
+}
+
+.anim-gift-bounce {
+  animation: giftSubtleBounce 3.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-mist,
   .anim-warm-breathe,
   .anim-chimney,
   .anim-candle-halo,
-  .anim-shooting-star {
+  .anim-shooting-star,
+  .anim-meme-aura-red,
+  .anim-meme-aura-gold,
+  .anim-meme-sheen,
+  .anim-float-spark,
+  .anim-gift-bounce {
     animation: none !important;
   }
 }

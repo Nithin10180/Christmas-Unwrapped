@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import { Check, Download, LogIn, RotateCw, Send, Share2, Sparkles } from 'lucide-react';
+import { Check, Download, Gift, LogIn, RotateCw, Send, Share2, Sparkles } from 'lucide-react';
 import { SITE_CONFIG } from '../../config/site';
 import { prefersReducedMotion } from '../../utils/device';
+import { GiftMemeButton } from './GiftMemeButton';
 
 interface PersonalisedChristmasLetterProps {
   giftNumber: string;
@@ -11,9 +12,11 @@ interface PersonalisedChristmasLetterProps {
   paragraphs: string[];
   senderName: string;
   personalMessage?: string | null;
+  hasMemeVideo?: boolean;
   isGoldenTreasure?: boolean;
   saving?: boolean;
   feedback?: string | null;
+  onWatchMeme?: () => void;
   onReplayButterflies: () => void;
   onReplayGift: () => void;
   onSaveCard: () => void;
@@ -35,9 +38,11 @@ export function PersonalisedChristmasLetter({
   paragraphs,
   senderName,
   personalMessage,
+  hasMemeVideo = false,
   isGoldenTreasure = false,
   saving = false,
   feedback = null,
+  onWatchMeme,
   onReplayButterflies,
   onReplayGift,
   onSaveCard,
@@ -113,7 +118,13 @@ export function PersonalisedChristmasLetter({
             </blockquote>
           )}
 
-          <div className="mt-3 space-y-2 text-[14px] leading-[1.56] text-[#2F2A26] sm:text-[15px] sm:leading-[1.62]">
+          <div
+            className={
+              isGoldenTreasure
+                ? 'mt-2.5 space-y-1.5 text-[13px] leading-[1.46] text-[#2F2A26] sm:text-[13.8px] sm:leading-[1.5]'
+                : 'mt-3 space-y-2 text-[14px] leading-[1.56] text-[#2F2A26] sm:text-[15px] sm:leading-[1.62]'
+            }
+          >
             {paragraphs.map((p, i) => (
               <p key={i} className="font-display">
                 {p}
@@ -136,9 +147,23 @@ export function PersonalisedChristmasLetter({
             </div>
           </div>
 
-          {/* Action Controls */}
+          {/* Primary Noticeable Glowing Gift Meme CTA placed immediately below signature! */}
+          {hasMemeVideo && onWatchMeme && (
+            <GiftMemeButton isGoldenTreasure={isGoldenTreasure} onClick={onWatchMeme} />
+          )}
+
+          {/* Secondary Action Controls */}
           <div className="mt-5 flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onReplayGift}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#781C2D]/45 bg-[#781C2D]/10 px-4 text-[12px] font-semibold text-[#781C2D] hover:bg-[#781C2D]/18"
+              >
+                <Gift className="h-3.5 w-3.5" />
+                View My Gift Again
+              </button>
+
               <button
                 type="button"
                 onClick={onSaveCard}

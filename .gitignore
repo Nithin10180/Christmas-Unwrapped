@@ -47,6 +47,8 @@ Thumbs.db
 # Reference recordings, commercial audio & private design assets (NEVER commit!)
 references/
 *.mp4
+!frontend/public/videos/intro/101.mp4
+!frontend/public/videos/gifts/gift-*.mp4
 *.mov
 *.webm
 frontend/public/assets/audio/background/*.mp3

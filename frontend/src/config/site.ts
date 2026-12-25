@@ -10,4 +10,5 @@ export const SITE_CONFIG = {
   signatureEmoji: '❤️',
   totalGifts: 10,
   eventId: 'christmas_2026',
+  introVideoUrl: '/videos/intro/101.mp4',
 } as const;
