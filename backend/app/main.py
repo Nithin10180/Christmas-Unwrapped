@@ -6,6 +6,7 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+import httpx
 
 from backend.app.config import get_settings
 from backend.app.routers import admin, public
@@ -14,6 +15,7 @@ from backend.app.storage.base import StorageError, StorageUnavailableError
 # Ensure logs never print personal fields or request bodies
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
@@ -37,6 +39,15 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
+@app.exception_handler(httpx.TimeoutException)
+async def handle_timeout(_request: Request, _exc: httpx.TimeoutException) -> JSONResponse:
+    logger.warning("Upstream storage timeout on %s", _request.url.path)
+    return JSONResponse(
+        status_code=504,
+        content={"detail": "Our Christmas workshop took too long to respond. Please tap again in a moment."},
+    )
+
+
 @app.exception_handler(StorageUnavailableError)
 async def handle_storage_unavailable(_request: Request, exc: StorageUnavailableError) -> JSONResponse:
     return JSONResponse(
@@ -46,10 +57,11 @@ async def handle_storage_unavailable(_request: Request, exc: StorageUnavailableE
 
 
 @app.exception_handler(StorageError)
-async def handle_storage_error(_request: Request, _exc: StorageError) -> JSONResponse:
+async def handle_storage_error(_request: Request, exc: StorageError) -> JSONResponse:
+    logger.error("Storage error on %s: %s", _request.url.path, type(exc).__name__)
     return JSONResponse(
-        status_code=500,
-        content={"detail": "A temporary storage issue occurred. Please try again."},
+        status_code=502,
+        content={"detail": "Unable to save or load your Christmas surprise right now. Please try again."},
     )
 
 

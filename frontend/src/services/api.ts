@@ -170,16 +170,26 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     headers.set('Content-Type', 'application/json');
   }
   let res: Response;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 24000);
   try {
     res = await fetch(url, {
       credentials: 'same-origin',
       ...init,
       headers,
+      signal: init.signal ?? controller.signal,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError('The server took too long to respond. Please try again.', 504, {
+        errorCode: 'timeout',
+      });
+    }
     throw new ApiError('Connection error. Please check your network and try again.', 0, {
       errorCode: 'network_error',
     });
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 
   if (!res.ok) {

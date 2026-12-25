@@ -77,7 +77,9 @@ class LocalJsonBlobStore(BlobStore):
         expected_etag: str | None = None,
         *,
         if_absent: bool = False,
+        fetch_etag_fallback: bool = True,
     ) -> str:
+        _ = fetch_etag_fallback
         clean, target = self._normalize_path(pathname)
         encoded = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
         new_etag = _compute_etag(encoded)

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -16,6 +19,8 @@ from backend.app.storage.base import (
     StorageUnavailableError,
 )
 
+logger = logging.getLogger(__name__)
+
 VERCEL_BLOB_API_BASE = "https://vercel.com/api/blob"
 VERCEL_BLOB_API_VERSION = "11"
 
@@ -25,6 +30,8 @@ class VercelBlobStore(BlobStore):
 
     All reads bypass the CDN edge cache (?cache=0) before ETag-checked writes so
     concurrent requests cannot corrupt visitor gift history.
+    Uses a per-event-loop keep-alive httpx.AsyncClient to avoid repeated TLS
+    handshakes on serverless cold/cross-region calls.
     """
 
     def __init__(
@@ -32,7 +39,7 @@ class VercelBlobStore(BlobStore):
         *,
         token: str,
         private_base_url: str,
-        timeout_seconds: float = 15.0,
+        timeout_seconds: float = 8.0,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         if not token:
@@ -45,6 +52,8 @@ class VercelBlobStore(BlobStore):
         self._private_base_url = private_base_url.rstrip("/")
         self._timeout = timeout_seconds
         self._external_client = client
+        self._pooled_client: httpx.AsyncClient | None = None
+        self._pooled_loop_id: int | None = None
 
     def _auth_headers(self) -> dict[str, str]:
         return {
@@ -63,11 +72,39 @@ class VercelBlobStore(BlobStore):
         encoded = quote(self._clean_pathname(pathname), safe="/")
         return f"{self._private_base_url}/{encoded}"
 
-    async def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
-        if self._external_client is not None:
-            return await self._external_client.request(method, url, **kwargs)
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
-            return await client.request(method, url, **kwargs)
+    def _get_pooled_client(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        loop_id = id(loop)
+        if (
+            self._pooled_client is None
+            or self._pooled_client.is_closed
+            or self._pooled_loop_id != loop_id
+        ):
+            self._pooled_client = httpx.AsyncClient(
+                timeout=httpx.Timeout(self._timeout, connect=5.0),
+                limits=httpx.Limits(max_connections=10, max_keepalive_connections=6),
+            )
+            self._pooled_loop_id = loop_id
+        return self._pooled_client
+
+    async def _request(self, method: str, url: str, *, op: str = "blob", **kwargs: Any) -> httpx.Response:
+        client = self._external_client if self._external_client is not None else self._get_pooled_client()
+        t0 = time.perf_counter()
+        try:
+            res = await client.request(method, url, **kwargs)
+            elapsed_ms = (time.perf_counter() - t0) * 1000
+            if elapsed_ms > 1500 or res.status_code >= 400:
+                # Log safe operational telemetry only (never tokens or visitor PII)
+                logger.info("blob_%s status=%d ms=%.0f", op, res.status_code, elapsed_ms)
+            return res
+        except httpx.TimeoutException:
+            elapsed_ms = (time.perf_counter() - t0) * 1000
+            logger.warning("blob_%s timeout ms=%.0f", op, elapsed_ms)
+            raise
+        except httpx.HTTPError as exc:
+            elapsed_ms = (time.perf_counter() - t0) * 1000
+            logger.warning("blob_%s error=%s ms=%.0f", op, type(exc).__name__, elapsed_ms)
+            raise StorageError("Unable to reach storage service right now.") from exc
 
     async def get(self, pathname: str) -> BlobObject | None:
         clean = self._clean_pathname(pathname)
@@ -76,7 +113,7 @@ class VercelBlobStore(BlobStore):
             "Authorization": f"Bearer {self._token}",
             "Cache-Control": "no-cache",
         }
-        res = await self._request("GET", url, headers=headers)
+        res = await self._request("GET", url, op="get", headers=headers)
         if res.status_code == 404:
             return None
         if res.status_code >= 400:
@@ -95,7 +132,7 @@ class VercelBlobStore(BlobStore):
             "Authorization": f"Bearer {self._token}",
             "Cache-Control": "no-cache",
         }
-        res = await self._request("HEAD", url, headers=headers)
+        res = await self._request("HEAD", url, op="head", headers=headers)
         if res.status_code >= 400:
             return ""
         return res.headers.get("etag") or res.headers.get("ETag") or ""
@@ -107,6 +144,7 @@ class VercelBlobStore(BlobStore):
         expected_etag: str | None = None,
         *,
         if_absent: bool = False,
+        fetch_etag_fallback: bool = True,
     ) -> str:
         clean = self._clean_pathname(pathname)
         body = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
@@ -129,6 +167,7 @@ class VercelBlobStore(BlobStore):
         res = await self._request(
             "PUT",
             f"{VERCEL_BLOB_API_BASE}/?pathname={encoded_pathname}",
+            op="put",
             headers=headers,
             content=body,
         )
@@ -155,7 +194,7 @@ class VercelBlobStore(BlobStore):
                 etag = str(data["etag"])
         except ValueError:
             pass
-        if not etag:
+        if not etag and fetch_etag_fallback:
             etag = await self._head_etag(clean)
         return etag
 

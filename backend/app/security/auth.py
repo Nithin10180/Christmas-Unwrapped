@@ -145,7 +145,7 @@ async def check_and_increment_rate_limit(
         updated = {"count": count + 1, "resetAt": reset_at}
         return updated, (True, 0)
 
-    _, outcome, _ = await store.update_json_atomic(pathname, _update)
+    _, outcome, _ = await store.update_json_atomic(pathname, _update, max_retries=3)
     return outcome
 
 

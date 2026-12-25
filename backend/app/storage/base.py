@@ -46,6 +46,7 @@ class BlobStore(ABC):
         expected_etag: str | None = None,
         *,
         if_absent: bool = False,
+        fetch_etag_fallback: bool = True,
     ) -> str:
         """Write JSON payload conditionally and return the new ETag."""
 
@@ -71,6 +72,7 @@ class BlobStore(ABC):
         updater: Callable[[dict[str, Any] | None], tuple[dict[str, Any], T]],
         *,
         max_retries: int = 10,
+        return_etag: bool = False,
     ) -> tuple[dict[str, Any], T, str]:
         """Atomically read-modify-write a JSON object using ETag preconditions.
 
@@ -86,10 +88,18 @@ class BlobStore(ABC):
             new_data, result = updater(current_data)
             try:
                 if expected_etag is None:
-                    new_etag = await self.put_json(pathname, new_data, if_absent=True)
+                    new_etag = await self.put_json(
+                        pathname,
+                        new_data,
+                        if_absent=True,
+                        fetch_etag_fallback=return_etag,
+                    )
                 else:
                     new_etag = await self.put_json(
-                        pathname, new_data, expected_etag=expected_etag
+                        pathname,
+                        new_data,
+                        expected_etag=expected_etag,
+                        fetch_etag_fallback=return_etag,
                     )
                 return new_data, result, new_etag
             except PreconditionFailedError as exc:

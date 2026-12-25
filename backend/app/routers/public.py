@@ -92,6 +92,7 @@ async def visitor_enter(
     settings = get_settings()
     store = get_blob_store()
 
+    t0 = time.perf_counter()
     allowed, retry_after = await check_and_increment_rate_limit(
         store,
         "entry",
@@ -120,6 +121,7 @@ async def visitor_enter(
                 "used": False,
             },
             if_absent=True,
+            fetch_etag_fallback=False,
         )
         set_admin_challenge_cookie(response, sign_cookie_value(challenge_id))
         return {"flow": "verify"}
@@ -149,6 +151,7 @@ async def visitor_enter(
     )
 
     set_visitor_cookie(response, sign_cookie_value(visitor_id))
+    logger.info("visitor_enter ok ms=%.0f", (time.perf_counter() - t0) * 1000)
     return {"flow": "visitor", **session_view}
 
 

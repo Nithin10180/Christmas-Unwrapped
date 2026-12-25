@@ -3,6 +3,7 @@ balanced CSPRNG claims, personalised invitations, legacy migration, retention, a
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
@@ -307,8 +308,16 @@ async def register_new_visitor(
         "expiresAt": expires_iso,
     }
 
-    await store.put_json(visitor_path(visitor_id), record, if_absent=True)
-    await _upsert_index_entry(store, record)
+    # Run brand-new visitor write and summary index upsert in parallel for low latency!
+    await asyncio.gather(
+        store.put_json(
+            visitor_path(visitor_id),
+            record,
+            if_absent=True,
+            fetch_etag_fallback=False,
+        ),
+        _upsert_index_entry(store, record),
+    )
     return visitor_id, _public_session_view(record)
 
 
@@ -447,10 +456,14 @@ async def claim_gift_atomic(
         return base, None
 
     saved, _, _ = await store.update_json_atomic(v_path, _finalize)
-    await _upsert_index_entry(store, saved)
 
     if saved.get("claimedViaInviteId"):
-        await _bump_sharing_counter(store, "giftsClaimedViaInvites", 1)
+        await asyncio.gather(
+            _upsert_index_entry(store, saved),
+            _bump_sharing_counter(store, "giftsClaimedViaInvites", 1),
+        )
+    else:
+        await _upsert_index_entry(store, saved)
 
     view = _public_session_view(saved)
     return {
@@ -496,8 +509,10 @@ async def record_delivery_replay(store: BlobStore, visitor_id: str) -> dict[str,
         return base, None
 
     saved, _, _ = await store.update_json_atomic(visitor_path(visitor_id), _update)
-    await _upsert_index_entry(store, saved)
-    await _bump_sharing_counter(store, "deliveryReplays", 1)
+    await asyncio.gather(
+        _upsert_index_entry(store, saved),
+        _bump_sharing_counter(store, "deliveryReplays", 1),
+    )
     return _public_session_view(saved)
 
 
@@ -513,8 +528,10 @@ async def record_greeting_download(store: BlobStore, visitor_id: str) -> dict[st
         return base, None
 
     saved, _, _ = await store.update_json_atomic(visitor_path(visitor_id), _update)
-    await _upsert_index_entry(store, saved)
-    await _bump_sharing_counter(store, "greetingDownloads", 1)
+    await asyncio.gather(
+        _upsert_index_entry(store, saved),
+        _bump_sharing_counter(store, "greetingDownloads", 1),
+    )
     return {"recorded": True}
 
 
