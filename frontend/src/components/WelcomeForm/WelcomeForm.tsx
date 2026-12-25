@@ -12,6 +12,7 @@ import { getDeviceCategory, prefersReducedMotion } from '../../utils/device';
 
 interface WelcomeFormProps {
   invitation?: ActiveInvitation | null;
+  onGestureStart?: () => void;
   onEntered: (res: EnterVisitorResponse) => void;
   onOpenSignIn: () => void;
   onAdminChallenge: () => void;
@@ -21,6 +22,7 @@ const EMAIL_SIMPLE_REGEX = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,63}$
 
 export function WelcomeForm({
   invitation,
+  onGestureStart,
   onEntered,
   onOpenSignIn,
   onAdminChallenge,
@@ -103,6 +105,8 @@ export function WelcomeForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    // Start looping background audio synchronously inside the user gesture before any await
+    onGestureStart?.();
     setError(null);
     setDuplicateError(false);
 

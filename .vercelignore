@@ -1,8 +1,12 @@
-# Exclude non-production files from Vercel deployments
+# Exclude non-production files and unverified commercial audio from Vercel uploads
 references/
 *.mp4
 *.mov
 *.webm
+frontend/public/assets/audio/background/*.mp3
+frontend/public/assets/audio/background/*.m4a
+frontend/public/assets/audio/background/*.wav
+frontend/public/assets/audio/background/*.ogg
 .local_data/
 backend/tests/
 .pytest_cache/

@@ -44,11 +44,16 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Reference recordings & private design assets (NEVER commit!)
+# Reference recordings, commercial audio & private design assets (NEVER commit!)
 references/
 *.mp4
 *.mov
 *.webm
+frontend/public/assets/audio/background/*.mp3
+frontend/public/assets/audio/background/*.m4a
+frontend/public/assets/audio/background/*.wav
+frontend/public/assets/audio/background/*.ogg
+!frontend/public/assets/audio/background/.gitkeep
 
 # Test screenshots / temp artifacts
 test-results/

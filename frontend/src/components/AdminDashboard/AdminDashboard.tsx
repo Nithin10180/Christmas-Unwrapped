@@ -19,7 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { GIFTS_CONFIG, type GiftId } from '../../config/gifts';
+import { GIFTS_CONFIG, GIFT_TITLE_BY_ID, type GiftId } from '../../config/gifts';
 import {
   ApiError,
   deleteAdminVisitor,
@@ -309,6 +309,9 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
                         {item.count} {item.count === 1 ? 'recipient' : 'recipients'}
                       </span>
                     </div>
+                    <p className="truncate text-[10px] text-[#C9E9FF]/65">
+                      {GIFT_TITLE_BY_ID[item.giftId]}
+                    </p>
                     <div className="h-2 overflow-hidden rounded-full bg-[#0B1628]">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-[#12372A] via-[#D4AF75] to-[#781C2D] transition-all duration-500"
@@ -391,7 +394,7 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
             >
               <option value="">All gifts</option>
               {GIFTS_CONFIG.map((g) => (
-                <option key={g.id} value={g.id}>Gift {g.number}</option>
+                <option key={g.id} value={g.id}>{g.number} — {g.title}</option>
               ))}
             </select>
 
@@ -481,10 +484,15 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
                       <td className="py-2.5 pr-2.5 text-[#C9E9FF]/80">{row.entryDateIst}</td>
                       <td className="py-2.5 pr-2.5 text-[#C9E9FF]/80">{row.entryTimeIst}</td>
                       <td className="py-2.5 pr-2.5">
-                        {row.assignedGiftNumber ? (
-                          <span className="rounded-md border border-[#D4AF75]/35 bg-[#12372A]/75 px-1.5 py-0.5 text-[10px] font-semibold text-[#E8D3AA]">
-                            No. {row.assignedGiftNumber}
-                          </span>
+                        {row.assignedGiftNumber && row.assignedGiftId ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-block rounded-md border border-[#D4AF75]/35 bg-[#12372A]/75 px-1.5 py-0.5 text-[10px] font-semibold text-[#E8D3AA]">
+                              No. {row.assignedGiftNumber}
+                            </span>
+                            <p className="max-w-[140px] truncate text-[9.5px] text-[#C9E9FF]/70">
+                              {GIFT_TITLE_BY_ID[row.assignedGiftId]}
+                            </p>
+                          </div>
                         ) : (
                           '—'
                         )}
@@ -564,6 +572,11 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
                           <p className="col-span-2"><span className="text-[#D4AF75]/80">Email:</span> {row.email ?? '—'}</p>
                           <p><span className="text-[#D4AF75]/80">City:</span> {row.city ?? '—'}</p>
                           <p><span className="text-[#D4AF75]/80">Re-logins:</span> {row.reloginCount}</p>
+                          {row.assignedGiftId && (
+                            <p className="col-span-2">
+                              <span className="text-[#D4AF75]/80">Gift:</span> {row.assignedGiftNumber} — {GIFT_TITLE_BY_ID[row.assignedGiftId]}
+                            </p>
+                          )}
                           <p><span className="text-[#D4AF75]/80">Claim:</span> {row.claimStatus}</p>
                           <p><span className="text-[#D4AF75]/80">Status:</span> {row.giftOpened ? 'Opened' : 'Pending'}</p>
                           <p className="col-span-2">

@@ -2,7 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import gsap from 'gsap';
 import { Download, Gift, Loader2, LogOut, RotateCw, Share2, Sparkles } from 'lucide-react';
 import { RecoveryCodeNotice, ReturningVisitorModal } from './components/AuthModals/ReturningVisitorModal';
+import { BackgroundMusicControl } from './components/BackgroundMusic/BackgroundMusicControl';
 import { ChristmasBackground } from './components/ChristmasBackground/ChristmasBackground';
+import { GiftExperience } from './components/GiftExperiences/GiftExperience';
 import { GreetingCard } from './components/GreetingCard/GreetingCard';
 import { InviteEnvelope } from './components/InviteEnvelope/InviteEnvelope';
 import { ProfileMenu } from './components/ProfileMenu/ProfileMenu';
@@ -10,7 +12,9 @@ import { SendToFriendModal } from './components/SendToFriend/SendToFriendModal';
 import { SnowCanvas } from './components/SnowEngine/SnowCanvas';
 import type { SnowControllerHandle } from './components/SnowEngine/snowTypes';
 import { WelcomeForm } from './components/WelcomeForm/WelcomeForm';
+import { GIFT_CONFIG_MAP, getGiftGreetingMessage, type GiftId } from './config/gifts';
 import { SITE_CONFIG } from './config/site';
+import { useBackgroundMusic } from './hooks/useBackgroundMusic';
 import {
   claimGift,
   fetchAdminStatus,
@@ -26,8 +30,7 @@ import {
 } from './services/api';
 import type { ActiveInvitation, ExperiencePhase } from './types/experience';
 import { generateRequestId, prefersReducedMotion } from './utils/device';
-import { getFestivalGreeting } from './utils/festivalDate';
-import { generateGreetingCardPng } from './utils/greetingCardPng';
+import { generateGiftCardPng } from './utils/greetingCardPng';
 
 const LazyGiftCarousel3D = lazy(() =>
   import('./components/GiftCarousel3D/GiftCarousel3D').then((m) => ({ default: m.GiftCarousel3D }))
@@ -44,6 +47,15 @@ type AppRouteView = 'welcome' | 'carousel' | 'returning' | 'admin-verify' | 'adm
 function parseInviteIdFromUrl(): string | null {
   const match = window.location.pathname.match(/^\/s\/([A-Za-z0-9_\-]{6,32})\/?$/);
   return match ? match[1] : null;
+}
+
+function parseDevPreviewGift(): GiftId | null {
+  if (!import.meta.env.DEV) return null;
+  const raw = new URLSearchParams(window.location.search).get('previewGift');
+  if (!raw) return null;
+  const padded = raw.trim().padStart(2, '0');
+  const candidate = `gift_${padded}` as GiftId;
+  return candidate in GIFT_CONFIG_MAP ? candidate : null;
 }
 
 const PHASE_CAPTIONS: Partial<Record<ExperiencePhase, string>> = {
@@ -87,6 +99,10 @@ export default function App() {
   const [activeInvitation, setActiveInvitation] = useState<ActiveInvitation | null>(null);
   const [showEnvelope, setShowEnvelope] = useState(false);
   const [previewInvitation, setPreviewInvitation] = useState<ActiveInvitation | null>(null);
+  const [devPreviewGift, setDevPreviewGift] = useState<GiftId | null>(() => parseDevPreviewGift());
+
+  // Persistent root background music (pauses inside private admin dashboard)
+  const music = useBackgroundMusic(view === 'admin-dashboard');
 
   const effectiveSenderName = activeInvitation?.senderName?.trim() || SITE_CONFIG.defaultSenderName;
   const effectivePersonalMsg = activeInvitation?.personalMessage?.trim() || null;
@@ -231,6 +247,7 @@ export default function App() {
   }, []);
 
   const handleDiscoverGift = useCallback(async () => {
+    music.attemptStartFromGesture();
     if (claimLockRef.current || isAnimating || showGreeting) return;
     if (assignedGift) {
       // Already claimed — replay the EXACT assigned gift safely without claiming again
@@ -261,7 +278,7 @@ export default function App() {
       setPhase('CAROUSEL_IDLE');
       activeRequestIdRef.current = null;
     }
-  }, [assignedGift, isAnimating, showGreeting, activeInvitation?.inviteId]);
+  }, [assignedGift, isAnimating, showGreeting, activeInvitation?.inviteId, music]);
 
   const handleCarouselSpinStart = useCallback((cx: number, cy: number) => {
     snowRef.current?.emitRimBurst(cx, cy, Math.min(200, window.innerWidth * 0.28));
@@ -308,15 +325,23 @@ export default function App() {
 
   const handleDownloadGreetingDirect = useCallback(async () => {
     if (!assignedGift) return;
-    const greeting = getFestivalGreeting(visitorName, {
+    const cfg = GIFT_CONFIG_MAP[assignedGift.giftId];
+    const now = new Date();
+    const nextYear = now.getMonth() === 0 && now.getDate() === 1 ? now.getFullYear() : now.getFullYear() + 1;
+    const g = getGiftGreetingMessage(assignedGift.giftId, visitorName, nextYear);
+    const blob = await generateGiftCardPng({
+      giftId: assignedGift.giftId,
+      giftNumber: cfg.number,
+      giftTitle: cfg.title,
+      headline: g.headline,
+      paragraphs: g.paragraphs,
       senderName: effectiveSenderName,
       personalMessage: effectivePersonalMsg,
     });
-    const blob = await generateGreetingCardPng(greeting, assignedGift.giftNumber);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'christmas-unwrapped-greeting.png';
+    a.download = `Christmas-Gift-${cfg.number}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -360,10 +385,20 @@ export default function App() {
   }, []);
 
   const isOverlayOpen =
-    phase === 'GIFT_UNWRAPPING' || showGreeting || showEnvelope || Boolean(previewInvitation);
+    phase === 'GIFT_UNWRAPPING' ||
+    showGreeting ||
+    showEnvelope ||
+    Boolean(previewInvitation) ||
+    Boolean(devPreviewGift);
   const isAdminView = view === 'admin-dashboard' || view === 'admin-verify';
   const showProfileButton =
-    !booting && !isAdminView && !showEnvelope && !showGreeting && !previewInvitation;
+    !booting &&
+    !isAdminView &&
+    !showEnvelope &&
+    !showGreeting &&
+    !previewInvitation &&
+    !devPreviewGift;
+  const showMusicControl = !booting && view !== 'admin-dashboard';
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#050A12]">
@@ -379,6 +414,11 @@ export default function App() {
         enableLampTint={view === 'welcome'}
         onSnowballImpact={handleSnowballImpact}
       />
+
+      {/* Persistent Floating Background Music Control */}
+      {showMusicControl && (
+        <BackgroundMusicControl music={music} offsetForProfile={showProfileButton} />
+      )}
 
       {/* Discreet Top-Right Profile Menu */}
       {showProfileButton && (
@@ -419,6 +459,7 @@ export default function App() {
         {!booting && (view === 'welcome' || view === 'admin-verify') && (
           <WelcomeForm
             invitation={activeInvitation}
+            onGestureStart={music.attemptStartFromGesture}
             onEntered={handleVisitorEntered}
             onOpenSignIn={() => setShowSignInModal(true)}
             onAdminChallenge={() => void handleAdminChallenge()}
@@ -594,16 +635,27 @@ export default function App() {
           </div>
         )}
 
-        {/* Revealed Personalised Christmas Greeting Card */}
-        {!booting && showGreeting && (
-          <GreetingCard
-            visitorName={visitorName}
-            giftNumber={assignedGift?.giftNumber ?? null}
+        {/* Revealed Unique Interactive Gift Experience (Gifts 01–10) */}
+        {!booting && showGreeting && assignedGift && (
+          <GiftExperience
+            giftId={assignedGift.giftId}
+            recipientName={visitorName}
             senderName={effectiveSenderName}
             personalMessage={effectivePersonalMsg}
             onReplayDelivery={handleReplayDelivery}
             onSendToFriend={() => setShowSendModal(true)}
             onLogout={() => void handleLogoutVisitor()}
+          />
+        )}
+
+        {/* Development-Only Individual Gift Preview (?previewGift=01..10) */}
+        {import.meta.env.DEV && devPreviewGift && (
+          <GiftExperience
+            giftId={devPreviewGift}
+            recipientName="Alex"
+            senderName={SITE_CONFIG.defaultSenderName}
+            isPreview
+            onClosePreview={() => setDevPreviewGift(null)}
           />
         )}
 
