@@ -19,7 +19,16 @@ interface IntroVideoProps {
 export function IntroVideo({ onComplete, onWarmup }: IntroVideoProps) {
   const fgRef = useRef<HTMLVideoElement | null>(null);
   const bgRef = useRef<HTMLVideoElement | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  const onWarmupRef = useRef(onWarmup);
   const doneRef = useRef(false);
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+  useEffect(() => {
+    onWarmupRef.current = onWarmup;
+  }, [onWarmup]);
 
   const [needsTap, setNeedsTap] = useState(false);
   const [exiting, setExiting] = useState(false);
@@ -36,12 +45,12 @@ export function IntroVideo({ onComplete, onWarmup }: IntroVideoProps) {
       // Ignore
     }
     window.setTimeout(() => {
-      onComplete();
+      onCompleteRef.current();
     }, 520);
-  }, [onComplete]);
+  }, []);
 
   useEffect(() => {
-    onWarmup?.();
+    onWarmupRef.current?.();
     const fg = fgRef.current;
     const bg = bgRef.current;
     if (!fg) return;
@@ -89,7 +98,7 @@ export function IntroVideo({ onComplete, onWarmup }: IntroVideoProps) {
     return () => {
       window.clearInterval(syncId);
     };
-  }, [onWarmup]);
+  }, []);
 
   const handleTapWithSound = () => {
     const fg = fgRef.current;

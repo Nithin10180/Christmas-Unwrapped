@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gift, Mail, Play, RefreshCw, RotateCw, Sparkles, X } from 'lucide-react';
+import { Gift, Loader2, Mail, Play, RefreshCw, RotateCw, Sparkles, X } from 'lucide-react';
 import { prefersReducedMotion } from '../../utils/device';
 
 interface GiftMemeModalProps {
@@ -36,15 +36,30 @@ export function GiftMemeModal({
 }: GiftMemeModalProps) {
   const fgRef = useRef<HTMLVideoElement | null>(null);
   const bgRef = useRef<HTMLVideoElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onAudioStartRef = useRef(onAudioStart);
+  const onAudioEndRef = useRef(onAudioEnd);
   const [ended, setEnded] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
   const [showWish, setShowWish] = useState(false);
   const [wishLaunched, setWishLaunched] = useState(false);
 
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    onAudioStartRef.current = onAudioStart;
+  }, [onAudioStart]);
+  useEffect(() => {
+    onAudioEndRef.current = onAudioEnd;
+  }, [onAudioEnd]);
+
   const startPlayback = useCallback(() => {
     setEnded(false);
+    setLoading(true);
     setError(false);
     setProgress(0);
     setPaused(false);
@@ -73,18 +88,19 @@ export function GiftMemeModal({
       })
       .catch(() => {
         // Fallback if browser blocks sound play unexpectedly
+        setLoading(false);
         setPaused(true);
       });
   }, []);
 
   useEffect(() => {
     if (!open || !videoUrl) return;
-    onAudioStart();
+    onAudioStartRef.current();
     const timer = window.setTimeout(() => startPlayback(), 80);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -98,9 +114,9 @@ export function GiftMemeModal({
       } catch {
         // Ignore
       }
-      onAudioEnd();
+      onAudioEndRef.current();
     };
-  }, [onAudioEnd, onAudioStart, onClose, open, startPlayback, videoUrl]);
+  }, [open, startPlayback, videoUrl]);
 
   if (!open || !videoUrl) return null;
 
@@ -182,6 +198,8 @@ export function GiftMemeModal({
           disablePictureInPicture
           controlsList="nodownload noplaybackrate noremoteplayback"
           onClick={togglePlayPause}
+          onLoadedData={() => setLoading(false)}
+          onPlaying={() => setLoading(false)}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
             if (v.duration > 0) {
@@ -193,9 +211,21 @@ export function GiftMemeModal({
             setProgress(100);
             bgRef.current?.pause();
           }}
-          onError={() => setError(true)}
+          onError={() => {
+            setLoading(false);
+            setError(true);
+          }}
           className="max-h-full max-w-full cursor-pointer rounded-2xl object-contain shadow-[0_24px_80px_rgba(0,0,0,0.86)]"
         />
+
+        {loading && !ended && !error && (
+          <div className="pointer-events-none absolute inset-0 z-[83] flex flex-col items-center justify-center gap-2">
+            <Loader2 className="h-8 w-8 animate-spin text-[#E8D3AA]" />
+            <span className="text-[11px] font-medium tracking-[0.16em] uppercase text-[#E8D3AA]/85">
+              Loading your surprise…
+            </span>
+          </div>
+        )}
 
         {paused && !ended && !error && (
           <button
