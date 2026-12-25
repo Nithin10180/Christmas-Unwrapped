@@ -1,86 +1,108 @@
-# Christmas Unwrapped
+# Christmas Unwrapped 🎄
 
-> *"Some gifts are meant to be discovered."*
+[Open the live website](https://christmas-unwrapped-gamma.vercel.app/) · [Listen to Winter Lights](https://christmas-unwrapped-gamma.vercel.app/assets/audio/background/christmas-theme.mp3) · [Run locally](#run-locally)
 
-**Christmas Unwrapped** — a mobile-first, cinematic interactive Christmas experience built for **zero-cost hosting on the Vercel Hobby plan (₹0)** using a single GitHub repository, single Vercel project, and single public URL.
+*Some gifts are meant to be discovered.*
 
-## What's New in Final Cinematic Release
+Christmas Unwrapped is an interactive Christmas card for phones and desktops. Spin the wheel to discover one of ten animated gifts, open a personalised letter and watch the surprise video that goes with your gift.
 
-- **Full-Screen Opening Mouse Introduction (`101.mp4`):** Plays once per browser tab session (`sessionStorage`) with original audio, blurred darkened duplicate landscape fill, subtle edge lighting, `Skip Intro`, and an elegant one-tap entrance if unmuted autoplay is blocked. Background music stays completely silent during `101.mp4` and resumes on Santa's arrival. Skipped automatically on refresh during an active gift experience or `/s/:inviteId`.
-- **5-Second Opening Santa Sky Ride + Interactive 3D Christmas Tree & Star (`MagicalChristmasTree.tsx`):** Immediately after `101.mp4`, Santa swoops in from the upper-left sky on a ~5.2s curved 3D path, sprinkles golden dust straight toward the tree's brightest five-pointed beveled golden star, ignites 72 fairy lights **top-to-bottom**, and reveals the homepage. Clicking/tapping the star shifts falling snowflakes temporarily to champagne gold, fires a shooting star, and reveals a repeatable two-stage wish message signed `— Nithin`. Winning a gift shoots a golden star trail to the gift box (with a full-screen starburst for Gift 10).
-- **All 10 Physical Gifts + Personalised Envelopes + Butterflies + Assigned Meme Videos:** Every gift preserves its physical artwork/interaction (plus **Gift 08** optional 100% local private photo upload & downloadable blessing card PNG), flows through its bespoke envelope & full-viewport butterfly swarm into the personalised letter, and reveals a prominent glowing **`Watch Your Gift Meme`** CTA (or exclusive **`Unlock Your Golden Surprise`** for Gift 10) using `IntersectionObserver` attention pulsing. Clicking opens a lazy-loaded, aspect-preserving (`object-contain` + blurred duplicate backdrop) full-screen player with smooth BGM fade-out/resume preserving playback position, `"Hope that made you smile! 😂🎄"`, replay/back/share actions, and an optional **`Make a Christmas Wish ✨`** star interaction.
-- **Included Production Videos (`frontend/public/videos/`):** All 11 H.264 MP4s (`intro/101.mp4` + `gifts/gift-01.mp4`..`gift-10.mp4`, exact mapping `1/Meme 1.mp4`..`9/Meme 9.mp4`, `10/100.mp4`) are explicitly un-ignored in `.gitignore` and `.vercelignore` while commercial audio and `references/` remain excluded.
+## Try it
 
-## What's New in Phase 5
+1. Watch the mouse intro or choose **Skip Intro**. Santa flies past the Christmas tree as its star lights up. The intro plays once per browser tab session.
+2. Enter your name and choose **Unwrap the Magic**. Age (1–100), email and city are optional. You can also drag through the snow to roll, throw and stack snowballs.
+3. Spin the wheel and watch Santa deliver your gift. Open the envelope to release the butterflies and reveal your letter.
+4. Select **Watch Your Gift Meme** or **Unlock Your Golden Surprise**. Replay the gift, download the greeting or use **Send to a Friend** to personalise an invitation. The default sender is Nithin.
 
-- **Hardened Private Admin Authentication (`503` / `401` / `429`):** Missing or invalid `ADMIN_PASSWORD_HASH` returns `503` (`X-Auth-Error: auth_unconfigured`) without consuming rate-limit tokens. Expired challenges return a dedicated expired-session `401` (`challenge_expired`). Rate-limited attempts return `429` with `Retry-After` driving a live `MM:SS` countdown and disabled submit button (zero polling during cooldown). Added `python -m backend.app.security.hash_password --write-env` for private local Argon2id password setup (minimum 12 characters, refuses reusing `ADMIN_ENTRY_TRIGGER`).
-- **Enhanced Snow Rolling, Throwing & Snowman Physics:** Direct sliding across the snowbank starts rolling a snowball immediately after ~6px (no long press required), with volume-based radius growth (`r = cbrt(r³ + dm)`), true rolling rotation (`dx / max(8, r)`), rotating snow-clump speckles, mobile lift offset, quick-tap snowman waving without detaching snowballs, full upward ballistic throwing (snowballs never vanish above the top edge), and tumbling carrot/scarf/twig props on collapse.
-- **Upgraded 8-Reindeer Santa Rig & Optional `Ride With Santa` View:** Ascending V/pair team of golden-rimmed articulated reindeer leading to Rudolph's warm red beacon halo, live golden hoof-sparkle trails, sparkling red velvet coat, symmetric fur-cuffed arms gripping taut golden reins, and an optional **`Ride With Santa`** / **`Santa Ride`** pill offering a ~7.5s rear-camera flight over a glowing alpine village before returning seamlessly to normal open-sky flybys.
+Refreshing keeps the gift assigned to your current session. **Enter Again** starts a new session, even with the same name. A new draw can repeat a previous gift.
 
-## What's New in Phase 4
+## The ten gifts
 
-- **Cinematic Opening-Screen 3D Santa Flyby (`SantaSkyFlyby.tsx`):** Upgraded procedural 3D Santa Claus, carved mahogany & champagne-gold sleigh with wrapped mini gifts and warm garland bulbs, wind-responsive beard & velvet hat, articulated waving arm, and **4–6 galloping anatomically proportioned reindeer** connected by leather harnesses & reins. Appears **immediately on the welcome screen before registration** (`pointer-events: none`), emerging small and distant in the upper-left sky, curving through a banked three-quarter approach, passing close while waving, and exiting into the upper-right distance (size driven by true perspective distance). Cycles across three distinct flight paths every 30–50s (Path A close curved pass, Path B distant moon silhouette, Path C wide circular tree/village sweep). Automatically pauses during carousel gift delivery so **two Santas never appear simultaneously**.
-- **Background music:** The original instrumental *Winter Lights* is bundled as `frontend/public/assets/audio/background/christmas-theme.mp3`. The player starts after the intro ends or is skipped, retries on user interaction, loops, and pauses during admin use and meme playback. No external audio URL is required.
-- **Advanced 4-Layer Interactive Snowfall & Snowman Builder:** Real-time Canvas 2D simulation (`65%` tiny `0.7–1.5px`, `25%` medium `1.5–3px`, `8%` crystals `3–5px`, `2%` foreground soft-focus bokeh `5–8px`) with warm street-lamp amber highlights, cool moonlit tones, directional pointer inertia, CW/CCW vortices, Santa wake disturbance, and a **substantial interactive snowbank** (`45–80px` desktop / `35–65px` mobile). Roll snowballs to carve grooves, see the **golden magnetic snap-ring preview** when stacking, build a **2-tier minimal snowman** or **3-tier classic snowman** (burgundy knitted scarf, coal buttons, felt winter hat), watch unstable 4th+ balls wobble and crumble into a real snow mound, and throw snowballs into the tree or carousel safely. Includes contextual desktop/mobile hints, an idle ghost gathering cue, and a discreet snowflake `Reset` button.
-- **Universal Bespoke Christmas Envelopes & LARGE Full-Viewport Butterflies (All 10 Gifts):** After opening any of the ten physical gifts, visitors receive a **bespoke animated Christmas envelope** matching that gift (with snow resting on the top edge that slides away on open). Tapping anywhere on the envelope breaks the wax seal, lifts the flap, and launches **large articulated butterflies** (`122–180px` desktop hero / `84–118px` mobile hero, `10` normal / `18` royal gold desktop; `7` normal / `11` royal gold mobile) physically from inside the envelope mouth across a `position: fixed; inset: 0; pointer-events: none` viewport layer, exiting completely beyond the top edge before a delicate shooting star unfolds the personalised ivory letter (~1s animated handwritten signature, `Skip Animation`, `Replay Butterflies`).
-- **Brand-New Gift No. 10 — The Golden Christmas Treasure (`GoldenTreasureChest.tsx`):** Replaces *The Golden Letter* with a mahogany & royal-gold luxury treasure chest featuring an interactive rotating golden lock, lid lift, warm golden bloom, decorative virtual ornaments/coins (purely virtual keepsake, no monetary claim), rising rotating crystal Christmas star, downloadable **`THE GOLDEN CHRISTMAS TICKET`** high-res PNG (`1400×720`), exclusive royal golden envelope, diamond-patterned royal golden butterfly swarm, and personalised keepsake letter.
-- **All 10 Gifts & Exact Phase 4 Titles:**
-  - `01` — **A Warm Christmas Hug** — *Because everyone deserves a little extra warmth.*
-  - `02` — **A Bouquet of Happiness** — *May beautiful things bloom in your life.*
-  - `03` — **Luxury Chocolate Hamper** — *A little sweetness, especially for you.*
-  - `04` — **Magical Christmas Snow Globe** — *A beautiful memory captured in a little world.*
-  - `05` — **Christmas Celebration Cake** — *Every little victory deserves a celebration.*
-  - `06` — **A Light of Hope** — *Even the smallest light can brighten the darkest night.*
-  - `07` — **The Golden Wishing Star** — *A little magic for your biggest dreams.*
-  - `08` — **A Christmas Blessing** — *May peace, faith and happiness surround you.*
-  - `09` — **A Cup of Comfort** — *A little warmth for your heart and soul.*
-  - `10` — **The Golden Christmas Treasure** — *Something extraordinary for someone special.*
-- **Unlimited Visitor Re-entry (No Recovery Codes or Duplicate Blocking):** Visitors can enter as many times as they like using the same or different names. Each intentional entry creates a fresh session and receives a fresh balanced CSPRNG gift (while browser refresh preserves the active session's gift and double-clicks stay idempotent). Recovery code popups, duplicate-name errors, and mandatory login modals have been completely removed. Post-gift actions offer `Enter Again`, `Replay Santa's Delivery`, `Replay Butterflies`, `Replay Gift`, `Download Greeting` (plus `Download Golden Ticket` for Gift 10), `Share`, and `Send to a Friend`.
-- **Private Admin Dashboard (`Santa's Private Dashboard`):** Hidden owner shortcut (`Name: Nithin` / `nithin` / `NITHIN`, `Age: 100`, private numeric `ADMIN_ENTRY_TRIGGER` checked **before** ordinary `1..100` age/email validation) leads to Argon2id password (+ optional TOTP) verification, HttpOnly session cookies, CSRF protection, and rate limiting. Displays `Total Website Entries`, `Est. Unique Visitors`, `Total Repeat Visits`, `Total Gifts Received`, `Total Gifts Opened`, `Today's Visitors`, `Most Awarded Gift`, clickable Gift `01–10` distribution, `Session ID` + `Gift No. & Title` columns (**repeated names stay separate rows**), CSV/XLSX formula-safe exports (with `Session ID` and `Gift Title`), and record deletion.
-- **Public Signature:** Default public sender is always **`Nithin`** (`With love, Nithin ❤️`) via `frontend/src/config/site.ts`. Personalised invitation links (`/s/{inviteId}`) honour custom senders.
+| Number | Gift | Reveal |
+| --- | --- | --- |
+| 01 | A Warm Christmas Hug | Teddy bear |
+| 02 | A Bouquet of Happiness | Flowers |
+| 03 | Luxury Chocolate Hamper | Chocolate box |
+| 04 | Magical Christmas Snow Globe | Snow globe |
+| 05 | Christmas Celebration Cake | Celebration cake |
+| 06 | A Light of Hope | Candle |
+| 07 | The Golden Wishing Star | Wishing star |
+| 08 | A Christmas Blessing | Christmas blessing |
+| 09 | A Cup of Comfort | Hot chocolate |
+| 10 | The Golden Christmas Treasure | Treasure chest and downloadable golden ticket |
 
-## Architecture (Vercel Only)
+The [gift configuration](frontend/src/config/gifts.ts) maps each gift to its own video. The opening clip is `frontend/public/videos/intro/101.mp4`. The ten meme clips run from `gift-01.mp4` to `gift-10.mp4` in [the gifts folder](frontend/public/videos/gifts).
 
-- **Frontend:** React 19, Vite 6, TypeScript, Tailwind CSS v4, Three.js, GSAP, Canvas 2D, locally optimised WebP backdrops (`bg_desktop.webp`, `bg_mobile.webp`, `cake_slice.webp`), Cormorant Garamond / Manrope / Alex Brush typography.
-- **Backend:** Python FastAPI running as a Vercel Serverless Function (`/api/index.py` → `backend/app/main.py`).
-- **Storage:** Private **Vercel Blob** store with `?cache=0` consistent reads and `If-Match` / `x-if-match` ETag conditional writes. Local development uses a thread-safe atomic JSON store under `.local_data/blob/` (gitignored and disabled on Vercel).
+## Background music
 
-## Local Development on Windows (PowerShell)
+**Winter Lights** is a 40-second original instrumental bundled at `frontend/public/assets/audio/background/christmas-theme.mp3`. The [music controller](frontend/src/hooks/useBackgroundMusic.ts) uses one audio player across screens. It needs no external music URL or API key.
+
+- The intro plays with its own audio. Music starts after the intro ends or is skipped, then loops during the visit.
+- If the browser blocks autoplay, tap, click or press a key. The player retries on interaction.
+- The music fades out before a meme starts or replays. It resumes from the same position when the video ends or closes. It also pauses in the private dashboard.
+
+If the site stays silent, open the [deployed MP3](https://christmas-unwrapped-gamma.vercel.app/assets/audio/background/christmas-theme.mp3). Expect HTTP 200 or 206 with `audio/mpeg`. A 404 means the file is missing from that deployment. Check the exact filename, the allowlist in both ignore files and the build output under `frontend/dist/assets/audio/background/`.
+
+## Architecture
+
+| Layer | Implementation |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS, Three.js, GSAP and Canvas |
+| API | FastAPI through [api/index.py](api/index.py), routed by [vercel.json](vercel.json) |
+| Storage | Private Vercel Blob in production. Local JSON files in `.local_data/blob/` for development only |
+| Hosting | One Vercel project for the frontend, media and API |
+
+## Run locally
+
+Install Git, Python and Node.js with npm. The following commands use Windows PowerShell.
 
 ```powershell
-cd christmas-unwrapped
-pip install -r requirements.txt
-npm --prefix frontend install
+git clone https://github.com/Nithin10180/Christmas-Unwrapped.git
+cd Christmas-Unwrapped
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+npm --prefix frontend ci
 Copy-Item .env.example .env
 ```
 
-Generate secrets privately in `.env`:
+For a new checkout, generate a session secret and save it as `SESSION_SECRET` in `.env`. Set a private `ADMIN_ENTRY_TRIGGER` before running the password helper.
+
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 python -m backend.app.security.hash_password --write-env
 ```
 
-Fill in `SESSION_SECRET`, `ADMIN_ENTRY_TRIGGER`, and `ADMIN_PASSWORD_HASH`. Keep `BLOB_READ_WRITE_TOKEN` empty locally (`ALLOW_LOCAL_FILE_STORE=true`) and `COOKIE_SECURE=false` for localhost.
+Keep `BLOB_READ_WRITE_TOKEN` empty locally. Set `ALLOW_LOCAL_FILE_STORE=true` and `COOKIE_SECURE=false` for localhost. Never commit your `.env`, passwords, tokens or visitor records.
 
-Start backend and frontend:
+Start the API in the activated environment.
+
 ```powershell
-uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+python -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+In a second terminal at the repository root, start the frontend.
+
+```powershell
 npm --prefix frontend run dev
 ```
 
-Open `http://localhost:5173`. In `npm run dev` only, append `?previewGift=01` through `?previewGift=10` to inspect any gift directly without writing visitor data.
+Open [localhost:5173](http://localhost:5173). During development, use [the first gift preview](http://localhost:5173/?previewGift=01) and change the number through `10` to inspect each gift without registering a visitor.
 
-## Verification & Automated Tests
+## Verification
 
 ```powershell
-pytest -c pytest.ini backend/tests -v
+python -m pytest -c pytest.ini backend/tests -v
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
 
-## Vercel Hobby Plan Environment Variables (₹0)
+Before a release, check both intro paths in fresh tabs, name-only entry, all ten gift previews, a full music loop and meme playback through end, replay and early close. Check phone and desktop layouts. A successful health check alone does not verify that registration can write to storage.
 
-Configure under **Settings → Environment Variables → Production**:
+## Deploy on Vercel
+
+Import the repository from `main` with the project root set to the repository root. The [Vercel configuration](vercel.json) builds the frontend into `frontend/dist` and routes API requests to Python. Connect a private Blob store. The project targets the Hobby plan and is subject to its usage limits.
+
+Configure these values under **Settings → Environment Variables → Production**, then redeploy. Keep private values server-side.
 
 - `APP_ENV=production`
 - `CHRISTMAS_EVENT_ID=christmas_2026`
@@ -95,11 +117,10 @@ Configure under **Settings → Environment Variables → Production**:
 - `BLOB_READ_WRITE_TOKEN=<auto-injected when connecting Private Vercel Blob>`
 - `BLOB_STORE_ID=<set if not auto-derivable from token>`
 
-## Important Operational Notes
+The private dashboard requires a valid password hash. Use a separate password of at least 12 characters. Missing configuration can cause a 503 response. Check function logs without recording credentials or visitor details.
 
-- **Browser autoplay policy:** Immediate audible autoplay may be blocked by browsers until the first user interaction; global pointer/touch/click/keyboard listeners start playback synchronously on the first permitted gesture without requiring form submission or showing any music UI.
 - **Legacy records:** Historical Phase 1–3 records containing `selectedGiftHistory` remain non-destructively migrated by preserving the first awarded gift.
 
 ## License
 
-MIT License — see [LICENSE](./LICENSE).
+See [LICENSE](LICENSE) for the MIT license.
