@@ -8,8 +8,8 @@ export interface SnowflakeParticle {
   opacity: number;
   rotation: number;
   spin: number;
-  layer: 0 | 1 | 2; // 0: bg, 1: mid, 2: fg
-  kind: 0 | 1 | 2; // 0: tiny (60%), 1: medium (30%), 2: detailed crystal (10%)
+  layer: 0 | 1 | 2 | 3; // 0: distant tiny, 1: mid small, 2: near medium, 3: foreground soft-focus
+  kind: 0 | 1 | 2 | 3; // 0: tiny (65%), 1: medium (25%), 2: detailed crystal (8%), 3: foreground soft flake (2%)
   swayPhase: number;
   swayFreq: number;
   swayAmp: number;
@@ -29,4 +29,5 @@ export interface SnowControllerHandle {
   emitRimBurst: (centerX: number, centerY: number, radius: number) => void;
   emitGoldenBurst: (centerX: number, centerY: number) => void;
   emitSwirlTransition: () => void;
+  emitWakeImpulse: (x: number, y: number) => void;
 }

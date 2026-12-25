@@ -36,7 +36,8 @@
 }
 
 .font-signature {
-  font-family: 'Alex Brush', 'Cormorant Garamond', cursive;
+  font-family: 'Alex Brush', 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
 }
 
 .font-sans-ui {
@@ -214,11 +215,31 @@
   animation: candleSoftFlicker 2.2s ease-in-out infinite;
 }
 
+@keyframes shootingStarGlide {
+  0%, 86% {
+    transform: translate3d(-15vw, 0, 0) rotate(-14deg) scaleX(0.35);
+    opacity: 0;
+  }
+  90% {
+    opacity: 0.78;
+    transform: translate3d(26vw, 4vh, 0) rotate(-14deg) scaleX(1.0);
+  }
+  96%, 100% {
+    transform: translate3d(96vw, 12vh, 0) rotate(-14deg) scaleX(0.5);
+    opacity: 0;
+  }
+}
+
+.anim-shooting-star {
+  animation: shootingStarGlide 24s ease-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-mist,
   .anim-warm-breathe,
   .anim-chimney,
-  .anim-candle-halo {
+  .anim-candle-halo,
+  .anim-shooting-star {
     animation: none !important;
   }
 }

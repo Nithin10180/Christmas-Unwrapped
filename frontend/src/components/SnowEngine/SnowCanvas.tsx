@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { Snowflake } from 'lucide-react';
 import { prefersReducedMotion } from '../../utils/device';
 import { SnowHeightMap } from '../SnowAccumulation/snowHeightMap';
 import { SnowballSystem } from '../SnowballPhysics/snowballSystem';
@@ -13,8 +13,9 @@ interface SnowCanvasProps {
 }
 
 /**
- * Generates cool matte/soft winter flakes (0..2) and warm lamp-tinted flakes (3..5).
- * Tuned against the supplied Claude reference recording: delicate, crisp-soft, never bubbly.
+ * Generates cool moonlit winter sprites (0..3) and warm lamp-tinted sprites (4..7).
+ * Phase 4 4-layer distribution:
+ * 65% tiny (0.7–1.5px), 25% medium (1.5–3px), 8% detailed crystal (3–5px), 2% foreground soft-focus (5–8px).
  */
 function createSnowSprites(): HTMLCanvasElement[] {
   const sprites: HTMLCanvasElement[] = [];
@@ -36,6 +37,23 @@ function createSnowSprites(): HTMLCanvasElement[] {
     return c;
   };
 
+  const makeBokeh = (size: number, core: string, edge: string) => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d')!;
+    const r = size * 0.5;
+    const g = ctx.createRadialGradient(r, r, 0, r, r, r);
+    g.addColorStop(0, core);
+    g.addColorStop(0.55, core.replace(/[\d.]+\)$/, '0.28)'));
+    g.addColorStop(1, edge);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(r, r, r, 0, Math.PI * 2);
+    ctx.fill();
+    return c;
+  };
+
   const makeCrystal = (stroke: string) => {
     const c = document.createElement('canvas');
     c.width = 32;
@@ -44,7 +62,7 @@ function createSnowSprites(): HTMLCanvasElement[] {
     ctx.translate(16, 16);
     ctx.strokeStyle = stroke;
     ctx.lineCap = 'round';
-    ctx.lineWidth = 1.0;
+    ctx.lineWidth = 1.05;
     for (let i = 0; i < 6; i++) {
       ctx.save();
       ctx.rotate((Math.PI / 3) * i);
@@ -61,13 +79,17 @@ function createSnowSprites(): HTMLCanvasElement[] {
     return c;
   };
 
-  sprites.push(makeSoft(12, 'rgba(242,246,250,0.95)', 'rgba(202,216,232,0.5)', 'rgba(170,194,222,0)'));
-  sprites.push(makeSoft(20, 'rgba(244,248,252,0.88)', 'rgba(204,218,234,0.34)', 'rgba(170,194,222,0)'));
-  sprites.push(makeCrystal('rgba(238,244,250,0.85)'));
+  // Cool moonlit set (0..3)
+  sprites.push(makeSoft(12, 'rgba(242,247,252,0.95)', 'rgba(196,216,238,0.52)', 'rgba(162,190,224,0)'));
+  sprites.push(makeSoft(20, 'rgba(244,249,254,0.88)', 'rgba(198,218,240,0.34)', 'rgba(162,190,224,0)'));
+  sprites.push(makeCrystal('rgba(238,246,254,0.88)'));
+  sprites.push(makeBokeh(28, 'rgba(238,246,255,0.55)', 'rgba(180,210,242,0)'));
 
-  sprites.push(makeSoft(12, 'rgba(255,244,222,0.98)', 'rgba(232,206,154,0.5)', 'rgba(212,175,117,0)'));
-  sprites.push(makeSoft(20, 'rgba(255,245,225,0.9)', 'rgba(232,206,154,0.34)', 'rgba(212,175,117,0)'));
-  sprites.push(makeCrystal('rgba(252,238,208,0.88)'));
+  // Warm street-lamp amber set (4..7)
+  sprites.push(makeSoft(12, 'rgba(255,244,220,0.98)', 'rgba(236,204,148,0.52)', 'rgba(212,175,117,0)'));
+  sprites.push(makeSoft(20, 'rgba(255,246,226,0.9)', 'rgba(236,204,148,0.34)', 'rgba(212,175,117,0)'));
+  sprites.push(makeCrystal('rgba(252,238,208,0.9)'));
+  sprites.push(makeBokeh(28, 'rgba(255,236,196,0.55)', 'rgba(212,175,117,0)'));
 
   return sprites;
 }
@@ -83,48 +105,49 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 
 function getBudget(width: number): number {
   const hw = navigator.hardwareConcurrency ?? 4;
-  if (width < 480) return hw <= 4 ? 70 : 110; // LOW/MEDIUM mobile
-  if (width < 900) return hw <= 4 ? 100 : 148;
-  return hw <= 4 ? 185 : 260; // HIGH desktop
+  if (width < 480) return hw <= 4 ? 76 : 120;
+  if (width < 900) return hw <= 4 ? 110 : 160;
+  return hw <= 4 ? 195 : 275;
 }
 
-/**
- * Exact reference-tuned distribution:
- * 70% tiny (0.8–1.8px), 25% medium (1.8–3.5px), 5% detailed crystals (3.5–6px).
- */
 function initParticle(p: SnowflakeParticle, width: number, height: number, randomY: boolean): void {
   const rKind = Math.random();
-  const kind: 0 | 1 | 2 = rKind < 0.7 ? 0 : rKind < 0.95 ? 1 : 2;
-  const rLayer = Math.random();
-  const layer: 0 | 1 | 2 = rLayer < 0.44 ? 0 : rLayer < 0.84 ? 1 : 2;
+  // Exact Phase 4 distribution: 65% tiny, 25% medium, 8% crystals, 2% soft foreground bokeh flakes
+  const kind: 0 | 1 | 2 | 3 =
+    rKind < 0.65 ? 0 : rKind < 0.9 ? 1 : rKind < 0.98 ? 2 : 3;
+  const layer: 0 | 1 | 2 | 3 =
+    kind === 3 ? 3 : kind === 2 ? 2 : Math.random() < 0.55 ? 0 : 1;
 
   const sizeBase =
     kind === 0
-      ? 0.8 + Math.random() * 1.0
+      ? 0.7 + Math.random() * 0.8
       : kind === 1
-        ? 1.8 + Math.random() * 1.7
-        : 3.5 + Math.random() * 2.5;
+        ? 1.5 + Math.random() * 1.5
+        : kind === 2
+          ? 3.0 + Math.random() * 2.0
+          : 5.0 + Math.random() * 3.0;
 
-  const layerScale = layer === 0 ? 0.78 : layer === 1 ? 1.0 : 1.18;
   p.kind = kind;
   p.layer = layer;
-  p.size = sizeBase * layerScale;
+  p.size = sizeBase;
   p.opacity =
     layer === 0
-      ? 0.25 + Math.random() * 0.25
+      ? 0.24 + Math.random() * 0.24
       : layer === 1
-        ? 0.46 + Math.random() * 0.26
-        : 0.62 + Math.random() * 0.25;
+        ? 0.44 + Math.random() * 0.26
+        : layer === 2
+          ? 0.62 + Math.random() * 0.26
+          : 0.4 + Math.random() * 0.25;
   p.baseSpeed =
-    (layer === 0 ? 15 : layer === 1 ? 25 : 37) + (kind === 2 ? 4 : 0) + Math.random() * 12;
+    (layer === 0 ? 14 : layer === 1 ? 24 : layer === 2 ? 34 : 44) + Math.random() * 12;
   p.x = Math.random() * width;
-  p.y = randomY ? Math.random() * (height + 24) - 24 : -14 - Math.random() * 36;
-  p.vx = (Math.random() - 0.5) * 8;
+  p.y = randomY ? Math.random() * (height + 24) - 24 : -16 - Math.random() * 36;
+  p.vx = (Math.random() - 0.5) * 9;
   p.vy = p.baseSpeed;
   p.rotation = Math.random() * Math.PI * 2;
-  p.spin = (Math.random() - 0.5) * (kind === 0 ? 0.14 : 0.42);
+  p.spin = (Math.random() - 0.5) * (kind === 0 ? 0.14 : 0.44);
   p.swayPhase = Math.random() * Math.PI * 2;
-  p.swayFreq = 0.42 + Math.random() * 0.88;
+  p.swayFreq = 0.4 + Math.random() * 0.9;
   p.swayAmp = 7 + Math.random() * 16;
   p.attractFactor = Math.random() < 0.35 ? 1 : -0.3;
   p.spriteIdx = kind;
@@ -136,15 +159,24 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const snowMapRef = useRef<SnowHeightMap | null>(null);
-  const snowballRef = useRef<SnowballSystem>(new SnowballSystem(200));
+  const snowballRef = useRef<SnowballSystem>(new SnowballSystem(220));
   const pausedRef = useRef(paused);
   const lampTintRef = useRef(enableLampTint);
   const impactCbRef = useRef(onSnowballImpact);
   const swirlPulseRef = useRef(0);
+  const wakeImpulsesRef = useRef<Array<{ x: number; y: number; life: number }>>([]);
 
   const [showHint, setShowHint] = useState(true);
   const [hasSnowObjects, setHasSnowObjects] = useState(false);
+  const [showGhostDemo, setShowGhostDemo] = useState(false);
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
   const hintDismissedRef = useRef(false);
+
+  useEffect(() => {
+    setIsTouchDevice(
+      window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768
+    );
+  }, []);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -155,6 +187,20 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
   useEffect(() => {
     impactCbRef.current = onSnowballImpact;
   }, [onSnowballImpact]);
+
+  // Show subtle ghost gathering cue after 6.5s idle before first snowball
+  useEffect(() => {
+    if (hideHint || paused || hintDismissedRef.current || hasSnowObjects) {
+      setShowGhostDemo(false);
+      return;
+    }
+    const id = window.setTimeout(() => {
+      if (!hintDismissedRef.current && !snowballRef.current.hasObjects) {
+        setShowGhostDemo(true);
+      }
+    }, 6500);
+    return () => window.clearTimeout(id);
+  }, [hideHint, paused, hasSnowObjects]);
 
   useImperativeHandle(ref, () => ({
     emitRimBurst(centerX: number, centerY: number, radius: number) {
@@ -179,6 +225,10 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
     emitSwirlTransition() {
       swirlPulseRef.current = 1.0;
     },
+    emitWakeImpulse(x: number, y: number) {
+      wakeImpulsesRef.current.push({ x, y, life: 0.7 });
+      if (wakeImpulsesRef.current.length > 8) wakeImpulsesRef.current.shift();
+    },
   }));
 
   const handleResetSnow = () => {
@@ -199,21 +249,21 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 2);
-    let targetCount = reduced ? 40 : getBudget(width);
+    let targetCount = reduced ? 44 : getBudget(width);
     let activeCount = targetCount;
 
     const snowMap = new SnowHeightMap(width, height);
     snowMapRef.current = snowMap;
 
     const pool: SnowflakeParticle[] = [];
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < 340; i++) {
       const p: SnowflakeParticle = {
         x: 0,
         y: 0,
         vx: 0,
         vy: 0,
         baseSpeed: 24,
-        size: 1.5,
+        size: 1.4,
         opacity: 0.5,
         rotation: 0,
         spin: 0,
@@ -239,27 +289,27 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       snowMap.resize(width, height, false);
-      targetCount = reduced ? 40 : getBudget(width);
+      targetCount = reduced ? 44 : getBudget(width);
       activeCount = Math.min(activeCount, targetCount);
       if (activeCount < targetCount * 0.75) activeCount = targetCount;
     };
     resizeCanvas();
 
-    const dismissHint = () => {
+    const dismissHintAfterSnowball = () => {
       if (!hintDismissedRef.current) {
         hintDismissedRef.current = true;
         setShowHint(false);
+        setShowGhostDemo(false);
       }
     };
 
     const pointer = {
       active: false,
+      isTouch: false,
       x: width * 0.5,
       y: height * 0.5,
       vx: 0,
       vy: 0,
-      ax: 0,
-      ay: 0,
       lastX: width * 0.5,
       lastY: height * 0.5,
       lastTime: performance.now(),
@@ -270,13 +320,13 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
     };
 
     const trailAngles: Array<{ dx: number; dy: number; x: number; y: number; t: number }> = [];
-    const vortex: SnowVortex = { x: 0, y: 0, strength: 0, direction: 1, radius: 135 };
+    const vortex: SnowVortex = { x: 0, y: 0, strength: 0, direction: 1, radius: 145 };
 
     const handlePointerDown = (e: PointerEvent) => {
       if (reduced || isInteractiveTarget(e.target)) return;
-      dismissHint();
 
       pointer.active = true;
+      pointer.isTouch = e.pointerType === 'touch';
       pointer.downOnSnow = true;
       pointer.x = e.clientX;
       pointer.y = e.clientY;
@@ -288,17 +338,16 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       pointer.vy = 0;
       pointer.lastTime = performance.now();
 
-      // 1) Grab an existing resting snowball or top ball of snowman immediately!
-      const hitBall = snowballRef.current.findBallAt(e.clientX, e.clientY);
+      const hitBall = snowballRef.current.findBallAt(e.clientX, e.clientY, pointer.isTouch);
       if (hitBall) {
         snowballRef.current.grabExisting(hitBall);
         document.body.style.cursor = 'grabbing';
         setHasSnowObjects(true);
+        dismissHintAfterSnowball();
         return;
       }
 
-      // 2) Hold on snowbank (fast 180ms) or sky (300ms) starts forming a new snowball!
-      const onBank = e.clientY >= snowMap.getSurfaceY(e.clientX) - 48;
+      const onBank = e.clientY >= snowMap.getSurfaceY(e.clientX) - (pointer.isTouch ? 70 : 56);
       window.clearTimeout(pointer.holdTimer);
       pointer.holdTimer = window.setTimeout(
         () => {
@@ -306,9 +355,10 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
             snowballRef.current.startGathering(pointer.x, pointer.y, snowMap);
             document.body.style.cursor = 'grabbing';
             setHasSnowObjects(true);
+            dismissHintAfterSnowball();
           }
         },
-        onBank ? 170 : 280
+        onBank ? 160 : 280
       );
     };
 
@@ -324,62 +374,64 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       const dtMs = Math.max(8, now - pointer.lastTime);
       const dx = e.clientX - pointer.lastX;
       const dy = e.clientY - pointer.lastY;
-      const newVx = (dx / dtMs) * 1000;
-      const newVy = (dy / dtMs) * 1000;
-      pointer.ax = (newVx - pointer.vx) / (dtMs / 1000);
-      pointer.ay = (newVy - pointer.vy) / (dtMs / 1000);
-      pointer.vx = newVx;
-      pointer.vy = newVy;
+      pointer.vx = (dx / dtMs) * 1000;
+      pointer.vy = (dy / dtMs) * 1000;
       pointer.x = e.clientX;
       pointer.y = e.clientY;
       pointer.lastX = e.clientX;
       pointer.lastY = e.clientY;
       pointer.lastTime = now;
       pointer.active = true;
+      pointer.isTouch = e.pointerType === 'touch';
 
       const speed = Math.hypot(dx, dy);
-      if (speed > 2) dismissHint();
 
       if (held) {
-        snowballRef.current.moveHeld(e.clientX, e.clientY, pointer.vx, pointer.vy, dx, snowMap);
+        snowballRef.current.moveHeld(
+          e.clientX,
+          e.clientY,
+          pointer.vx,
+          pointer.vy,
+          dx,
+          snowMap,
+          pointer.isTouch || width < 768
+        );
         return;
       }
 
-      // Hover cursor hint over existing snowballs
-      const hoverBall = snowballRef.current.findBallAt(e.clientX, e.clientY);
+      const hoverBall = snowballRef.current.findBallAt(e.clientX, e.clientY, false);
       if (hoverBall && !pointer.downOnSnow) {
         document.body.style.cursor = 'grab';
       } else if (document.body.style.cursor === 'grab') {
         document.body.style.cursor = '';
       }
 
-      // If dragging horizontally along snowbank, carve snow & gently form a rolling snowball!
       const snowTopY = snowMap.getSurfaceY(e.clientX);
-      if (e.clientY >= snowTopY - 38 && pointer.downOnSnow) {
-        const moved = snowMap.swipeSnow(e.clientX, dx, e.pointerType === 'touch' ? 1.3 : 1.0);
-        if (moved > 0 && Math.hypot(e.clientX - pointer.downStartX, e.clientY - pointer.downStartY) > 28) {
+      if (e.clientY >= snowTopY - 48 && pointer.downOnSnow) {
+        const moved = snowMap.swipeSnow(e.clientX, dx, pointer.isTouch ? 1.35 : 1.05);
+        if (moved > 0 && Math.hypot(e.clientX - pointer.downStartX, e.clientY - pointer.downStartY) > 22) {
           window.clearTimeout(pointer.holdTimer);
-          snowballRef.current.startGathering(e.clientX, snowTopY - 10, snowMap);
+          snowballRef.current.startGathering(e.clientX, snowTopY - 12, snowMap);
           document.body.style.cursor = 'grabbing';
           setHasSnowObjects(true);
+          dismissHintAfterSnowball();
           return;
         }
-      } else if (e.clientY >= snowTopY - 30 && e.pointerType === 'mouse') {
+      } else if (e.clientY >= snowTopY - 36 && e.pointerType === 'mouse') {
         snowMap.swipeSnow(e.clientX, dx, 0.55);
       }
 
       if (
         pointer.downOnSnow &&
         !held &&
-        Math.hypot(e.clientX - pointer.downStartX, e.clientY - pointer.downStartY) > 22
+        Math.hypot(e.clientX - pointer.downStartX, e.clientY - pointer.downStartY) > 24
       ) {
         window.clearTimeout(pointer.holdTimer);
       }
 
-      // CW / CCW circular gesture detection -> rotating snow vortex
-      if (speed > 2.0) {
+      if (speed > 1.8) {
         trailAngles.push({ dx, dy, x: e.clientX, y: e.clientY, t: now });
-        while (trailAngles.length > 16 || (trailAngles.length > 0 && now - trailAngles[0].t > 580)) {
+        while (trailAngles.length > 16 || (trailAngles.length > 0 && now - trailAngles[0].t > 600)) {
           trailAngles.shift();
         }
         if (trailAngles.length >= 6) {
@@ -397,11 +449,11 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
               trailAngles[i - 1].dx * trailAngles[i].dy -
               trailAngles[i - 1].dy * trailAngles[i].dx;
           }
-          if (Math.abs(crossSum) > 480) {
+          if (Math.abs(crossSum) > 420) {
             vortex.x = cx;
             vortex.y = cy;
             vortex.direction = crossSum > 0 ? 1 : -1;
-            vortex.strength = Math.min(1.0, Math.abs(crossSum) / 2400);
+            vortex.strength = Math.min(1.0, Math.abs(crossSum) / 2200);
           }
         }
       }
@@ -410,7 +462,12 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
     const handlePointerUp = () => {
       window.clearTimeout(pointer.holdTimer);
       if (snowballRef.current.activeHeldBall) {
-        snowballRef.current.releaseHeld(pointer.vx, pointer.vy, snowMap);
+        snowballRef.current.releaseHeld(
+          pointer.vx,
+          pointer.vy,
+          snowMap,
+          pointer.isTouch || width < 768
+        );
       }
       if (document.body.style.cursor === 'grabbing' || document.body.style.cursor === 'grab') {
         document.body.style.cursor = '';
@@ -422,7 +479,7 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
     const handlePointerCancel = () => {
       window.clearTimeout(pointer.holdTimer);
       if (snowballRef.current.activeHeldBall) {
-        snowballRef.current.releaseHeld(0, 0, snowMap);
+        snowballRef.current.releaseHeld(0, 0, snowMap, pointer.isTouch || width < 768);
       }
       document.body.style.cursor = '';
       pointer.downOnSnow = false;
@@ -465,8 +522,8 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
         if (rawDt > 0.032) {
           slowFrames++;
           fastFrames = 0;
-          if (slowFrames > 24 && activeCount > 52) {
-            activeCount = Math.max(52, Math.round(activeCount * 0.85));
+          if (slowFrames > 24 && activeCount > 56) {
+            activeCount = Math.max(56, Math.round(activeCount * 0.85));
             slowFrames = 0;
           }
         } else if (rawDt < 0.019) {
@@ -483,10 +540,16 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       if (swirlBoost > 0) swirlPulseRef.current = Math.max(0, swirlBoost - dt * 1.1);
 
       const wind =
-        Math.sin(elapsed * 0.21) * 10 + Math.sin(elapsed * 0.075 + 1.4) * 14 + swirlBoost * 125;
+        Math.sin(elapsed * 0.21) * 10 + Math.sin(elapsed * 0.075 + 1.4) * 15 + swirlBoost * 125;
 
       if (vortex.strength > 0.005) vortex.strength *= Math.pow(0.28, dt);
       else vortex.strength = 0;
+
+      // Decay Santa wake impulses
+      for (let w = wakeImpulsesRef.current.length - 1; w >= 0; w--) {
+        wakeImpulsesRef.current[w].life -= dt;
+        if (wakeImpulsesRef.current[w].life <= 0) wakeImpulsesRef.current.splice(w, 1);
+      }
 
       pointer.vx *= Math.pow(0.1, dt);
       pointer.vy *= Math.pow(0.1, dt);
@@ -503,20 +566,20 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
       ctx.clearRect(0, 0, width, height);
 
       const isDesktop = width >= 768;
-      const influenceR = isDesktop ? 155 : 100;
+      const influenceR = isDesktop ? 165 : 108;
       const lampX = isDesktop ? width * 0.78 : width * 0.72;
       const lampY = isDesktop ? height * 0.64 : height * 0.56;
-      const lampR = isDesktop ? Math.min(340, width * 0.24) : Math.min(220, width * 0.45);
+      const lampR = isDesktop ? Math.min(350, width * 0.26) : Math.min(230, width * 0.46);
       const lampRSq = lampR * lampR;
       const pointerSpeed = Math.hypot(pointer.vx, pointer.vy);
+      const wakes = wakeImpulsesRef.current;
 
       for (let i = 0; i < activeCount; i++) {
         const p = pool[i];
-        const depthMult = p.layer === 0 ? 0.55 : p.layer === 1 ? 1.0 : 1.32;
+        const depthMult = p.layer === 0 ? 0.52 : p.layer === 1 ? 0.94 : p.layer === 2 ? 1.24 : 1.5;
         const targetVx =
           wind * depthMult * 0.52 + Math.sin(elapsed * p.swayFreq + p.swayPhase) * p.swayAmp;
 
-        // Gentle inertia & damping (snowflakes preserve momentum briefly after gestures stop!)
         p.vx += (targetVx - p.vx) * Math.min(1, dt * 1.45);
         p.vy += (p.baseSpeed - p.vy) * Math.min(1, dt * 1.85);
 
@@ -527,11 +590,9 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
           if (distSq < influenceR * influenceR && distSq > 4) {
             const dist = Math.sqrt(distSq);
             const falloff = (1 - dist / influenceR) * (1 - dist / influenceR);
-            // Directional current matching exact cursor/finger velocity vector
-            const followStrength = Math.min(1.6, pointerSpeed / 360) + 0.15;
-            p.vx += pointer.vx * falloff * 0.085 * depthMult * followStrength * dt * 18;
-            p.vy += pointer.vy * falloff * 0.075 * depthMult * followStrength * dt * 18;
-            // Subtle swirl & soft radial pull
+            const followStrength = Math.min(1.65, pointerSpeed / 340) + 0.16;
+            p.vx += pointer.vx * falloff * 0.088 * depthMult * followStrength * dt * 18;
+            p.vy += pointer.vy * falloff * 0.078 * depthMult * followStrength * dt * 18;
             p.vx += (-dx / dist) * p.attractFactor * 16 * falloff * dt;
           }
         }
@@ -545,9 +606,22 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
             const falloff = 1 - dist / vortex.radius;
             const tx = (-dy / dist) * vortex.direction;
             const ty = (dx / dist) * vortex.direction;
-            const force = 250 * vortex.strength * falloff * dt;
-            p.vx += tx * force - (dx / dist) * force * 0.18;
-            p.vy += ty * force - (dy / dist) * force * 0.18;
+            const force = 265 * vortex.strength * falloff * dt;
+            p.vx += tx * force - (dx / dist) * force * 0.24; // slight inward gathering cluster!
+            p.vy += ty * force - (dy / dist) * force * 0.24;
+          }
+        }
+
+        for (let w = 0; w < wakes.length; w++) {
+          const wk = wakes[w];
+          const dx = p.x - wk.x;
+          const dy = p.y - wk.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < 180 * 180 && dSq > 4) {
+            const d = Math.sqrt(dSq);
+            const f = (1 - d / 180) * wk.life * 260 * dt;
+            p.vx += (dx / d) * f;
+            p.vy += (dy / d) * f;
           }
         }
 
@@ -555,15 +629,15 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
         p.y += p.vy * dt;
         p.rotation += p.spin * dt;
 
-        if (p.x < -16) p.x = width + 14;
-        if (p.x > width + 16) p.x = -14;
-        if (p.y < -30) {
+        if (p.x < -20) p.x = width + 18;
+        if (p.x > width + 20) p.x = -18;
+        if (p.y < -32) {
           p.vy = Math.max(p.vy, 6);
         }
 
         const surfaceY = snowMap.getSurfaceY(p.x);
         if (p.y >= surfaceY) {
-          snowMap.deposit(p.x, p.kind === 2 ? 0.25 : 0.11, 2);
+          snowMap.deposit(p.x, p.kind >= 2 ? 0.26 : 0.12, 2);
           initParticle(p, width, height, false);
           continue;
         }
@@ -575,9 +649,16 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
           isWarmLit = lx * lx + ly * ly < lampRSq;
         }
 
-        const sprite = sprites[isWarmLit ? p.spriteIdx + 3 : p.spriteIdx];
-        const drawSize = p.kind === 0 ? p.size * 3.1 : p.kind === 1 ? p.size * 2.9 : p.size * 2.7;
-        ctx.globalAlpha = isWarmLit ? Math.min(0.95, p.opacity * 1.2) : p.opacity;
+        const sprite = sprites[isWarmLit ? p.spriteIdx + 4 : p.spriteIdx];
+        const drawSize =
+          p.kind === 0
+            ? p.size * 3.1
+            : p.kind === 1
+              ? p.size * 2.9
+              : p.kind === 2
+                ? p.size * 2.7
+                : p.size * 3.4;
+        ctx.globalAlpha = isWarmLit ? Math.min(0.95, p.opacity * 1.18) : p.opacity;
 
         if (p.kind !== 2) {
           ctx.drawImage(sprite, p.x - drawSize * 0.5, p.y - drawSize * 0.5, drawSize, drawSize);
@@ -617,25 +698,38 @@ export const SnowCanvas = forwardRef<SnowControllerHandle, SnowCanvasProps>(func
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-30 h-full w-full"
       />
+      {/* Subtle ghost rolling demo circle on snowbank after idle seconds */}
+      {showGhostDemo && !hideHint && !paused && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed bottom-[28px] right-[18%] z-[31] flex items-center gap-2 md:right-[15%]"
+        >
+          <span className="h-7 w-7 animate-ping rounded-full border border-[#E8D3AA]/70 bg-white/15" />
+        </div>
+      )}
       {showHint && !hideHint && !paused && (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed bottom-[max(1.3rem,calc(env(safe-area-inset-bottom)+1rem))] left-1/2 z-30 -translate-x-1/2 transition-opacity duration-500 md:bottom-[max(1.8rem,calc(env(safe-area-inset-bottom)+1.4rem))] md:left-auto md:right-8 md:translate-x-0"
+          className="pointer-events-none fixed bottom-[max(1.6rem,calc(env(safe-area-inset-bottom)+1.1rem))] left-1/2 z-30 -translate-x-1/2 transition-opacity duration-500 md:bottom-[max(2.1rem,calc(env(safe-area-inset-bottom)+1.6rem))] md:left-auto md:right-8 md:translate-x-0"
         >
-          <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#D4AF75]/28 bg-[#050A12]/62 px-4 py-1.5 text-[11px] font-medium tracking-[0.06em] text-[#E8D3AA]/92 backdrop-blur-md">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF75]/80" />
-            Drag snow to roll a snowball
+          <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#D4AF75]/28 bg-[#050A12]/66 px-4 py-1.5 text-[11px] font-medium tracking-[0.06em] text-[#E8D3AA]/92 backdrop-blur-md">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF75]/85" />
+            {isTouchDevice
+              ? 'Touch and roll the snow to build a snowman.'
+              : 'Drag the snow to build a snowman.'}
           </span>
         </div>
       )}
-      {hasSnowObjects && !paused && !hideHint && (
+      {!paused && !hideHint && hasSnowObjects && (
         <button
           type="button"
           onClick={handleResetSnow}
-          className="fixed bottom-[max(1.3rem,calc(env(safe-area-inset-bottom)+1rem))] left-4 z-40 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#D4AF75]/25 bg-[#050A12]/65 px-3 text-[11px] font-medium text-[#E8D3AA]/85 backdrop-blur-md transition hover:border-[#D4AF75]/60 hover:text-[#F5EFE5]"
+          aria-label="Reset snow"
+          title="Reset snow"
+          className="fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+1rem))] left-4 z-40 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#D4AF75]/28 bg-[#050A12]/68 px-3 text-[11px] font-medium text-[#E8D3AA]/88 backdrop-blur-md transition hover:border-[#D4AF75]/65 hover:text-[#F5EFE5]"
         >
-          <RotateCcw className="h-3 w-3" />
-          Reset snow
+          <Snowflake className="h-3.5 w-3.5 text-[#D4AF75]" />
+          <span>Reset</span>
         </button>
       )}
     </>

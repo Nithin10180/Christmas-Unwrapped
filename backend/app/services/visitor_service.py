@@ -1,5 +1,5 @@
-"""Event-scoped visitor persistence, normalised name reservations, one-gift balanced claims,
-recovery codes, personalised invitations, legacy migration, retention, and admin analytics."""
+"""Event-scoped visitor persistence, unlimited intentional re-entry sessions, one-gift-per-session
+balanced CSPRNG claims, personalised invitations, legacy migration, retention, and admin analytics."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 import unicodedata
 
 from backend.app.config import get_settings
-from backend.app.security.auth import hash_password, verify_password
+from backend.app.security.auth import verify_password
 from backend.app.services.gift_selector import (
     ALL_GIFT_IDS,
     GIFT_SLOT_INDEX,
@@ -24,19 +24,23 @@ logger = logging.getLogger(__name__)
 
 IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 INDEX_PATH = "index/visitors_summary.json"
-RECOVERY_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
-
-class DuplicateNameError(RuntimeError):
-    """Raised when a normalised display name is already reserved for this event."""
+GIFT_TITLES: dict[str, str] = {
+    "gift_01": "A Warm Christmas Hug",
+    "gift_02": "A Bouquet of Happiness",
+    "gift_03": "Luxury Chocolate Hamper",
+    "gift_04": "Magical Christmas Snow Globe",
+    "gift_05": "Christmas Celebration Cake",
+    "gift_06": "A Light of Hope",
+    "gift_07": "The Golden Wishing Star",
+    "gift_08": "A Christmas Blessing",
+    "gift_09": "A Cup of Comfort",
+    "gift_10": "The Golden Christmas Treasure",
+}
 
 
 class VisitorNotFoundError(RuntimeError):
     """Raised when a visitor record is missing or expired."""
-
-
-class InvalidCredentialsError(RuntimeError):
-    """Raised on neutral returning-visitor verification failure."""
 
 
 class InvitationNotFoundError(RuntimeError):
@@ -78,11 +82,6 @@ def normalize_name(raw_name: str) -> str:
     return collapsed.casefold()
 
 
-def name_reservation_path(event_id: str, raw_name: str) -> str:
-    digest = hashlib.sha256(normalize_name(raw_name).encode("utf-8")).hexdigest()[:32]
-    return f"events/{event_id}/names/{digest}.json"
-
-
 def distribution_path(event_id: str) -> str:
     return f"events/{event_id}/distribution.json"
 
@@ -99,17 +98,8 @@ def visitor_path(visitor_id: str) -> str:
     return f"visitors/{visitor_id}.json"
 
 
-def generate_recovery_code() -> str:
-    """Generate an unambiguous readable private recovery code (CU-XXXX-XXXX-XXXX)."""
-    groups = [
-        "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(4))
-        for _ in range(3)
-    ]
-    return f"CU-{'-'.join(groups)}"
-
-
-def _normalize_recovery_input(code: str) -> str:
-    return code.strip().upper().replace(" ", "")
+def normalized_name_hash(raw_name: str) -> str:
+    return hashlib.sha256(normalize_name(raw_name).encode("utf-8")).hexdigest()[:32]
 
 
 def _is_expired(record: dict[str, Any], now: datetime) -> bool:
@@ -145,9 +135,12 @@ def _migrate_legacy_record(record: dict[str, Any]) -> dict[str, Any]:
 def _build_summary_entry(record: dict[str, Any]) -> dict[str, Any]:
     migrated = _migrate_legacy_record(record)
     assigned_gid = migrated.get("assignedGiftId")
+    name_val = str(migrated.get("name", ""))
     return {
         "visitorId": migrated["visitorId"],
-        "name": migrated.get("name", ""),
+        "sessionId": migrated["visitorId"],
+        "name": name_val,
+        "normalizedNameHash": migrated.get("normalizedNameHash") or (normalized_name_hash(name_val) if name_val else ""),
         "age": migrated.get("age"),
         "email": migrated.get("email"),
         "city": migrated.get("city"),
@@ -158,6 +151,7 @@ def _build_summary_entry(record: dict[str, Any]) -> dict[str, Any]:
         "reloginCount": int(migrated.get("reloginCount", 0)),
         "assignedGiftId": assigned_gid,
         "assignedGiftNumber": gift_id_to_number(assigned_gid) if assigned_gid else None,
+        "giftTitle": GIFT_TITLES.get(assigned_gid) if assigned_gid else None,
         "claimStatus": "claimed" if assigned_gid else "unclaimed",
         "deliveryStatus": migrated.get("deliveryStatus") or ("delivered" if assigned_gid else "pending"),
         "giftOpened": bool(migrated.get("giftOpened", False)),
@@ -178,6 +172,7 @@ def _public_session_view(record: dict[str, Any]) -> dict[str, Any]:
         gift_obj = {
             "giftId": assigned_gid,
             "giftNumber": gift_id_to_number(assigned_gid),
+            "giftTitle": GIFT_TITLES.get(assigned_gid),
             "slotIndex": GIFT_SLOT_INDEX[assigned_gid],
             "assignedAt": migrated.get("assignedAt"),
             "opened": bool(migrated.get("giftOpened", False)),
@@ -189,11 +184,10 @@ def _public_session_view(record: dict[str, Any]) -> dict[str, Any]:
         "eventId": migrated.get("eventId") or get_settings().event_id,
         "visitor": {
             "visitorId": migrated["visitorId"],
+            "sessionId": migrated["visitorId"],
             "name": migrated.get("name", ""),
             "hasEntered": True,
             "hasClaimedGift": gift_obj is not None,
-            "reloginCount": int(migrated.get("reloginCount", 0)),
-            "hasRecoveryCode": bool(migrated.get("recoveryCodeHash")),
         },
         "assignedGift": gift_obj,
     }
@@ -258,7 +252,6 @@ async def get_visitor_session(store: BlobStore, visitor_id: str | None) -> dict[
 async def register_new_visitor(
     store: BlobStore,
     *,
-    existing_visitor_id: str | None,
     name: str,
     age: int | None,
     email: str | None,
@@ -266,12 +259,12 @@ async def register_new_visitor(
     device_category: str,
     minor_consent_confirmed: bool,
     invite_id: str | None = None,
-) -> tuple[str, dict[str, Any], str | None]:
-    """Register a new visitor with atomic normalised name reservation & private recovery code.
+) -> tuple[str, dict[str, Any]]:
+    """Create a fresh visitor session on every intentional entry (unlimited re-entry allowed).
 
-    If `existing_visitor_id` already points to a valid visitor in this session,
-    updates their session activity WITHOUT allowing duplicate gift claims.
-    Returns `(visitor_id, session_view, plaintext_recovery_code_once)`.
+    No duplicate-name blocking and no recovery codes are generated.
+    Same-name entries remain separate session rows so distinct people are never merged.
+    Returns `(visitor_id, session_view)`.
     """
     settings = get_settings()
     now = utc_now()
@@ -285,52 +278,13 @@ async def register_new_visitor(
         safe_email = None
         safe_city = None
 
-    # Returning visitor already holding an active authenticated session cookie
-    if existing_visitor_id:
-        loaded = await store.get_json(visitor_path(existing_visitor_id))
-        if loaded is not None and not _is_expired(loaded[0], now):
-            existing_rec = loaded[0]
-
-            def _touch(cur: dict[str, Any] | None) -> tuple[dict[str, Any], None]:
-                base = _migrate_legacy_record(dict(cur or existing_rec))
-                base["lastActivityAt"] = now_iso
-                base["visitCount"] = int(base.get("visitCount", 1)) + 1
-                base["deviceCategory"] = device_category
-                base["expiresAt"] = expires_iso
-                if not base.get("name"):
-                    base["name"] = name
-                return base, None
-
-            saved, _, _ = await store.update_json_atomic(visitor_path(existing_visitor_id), _touch)
-            await _upsert_index_entry(store, saved)
-            return existing_visitor_id, _public_session_view(saved), None
-
-    # Atomically reserve normalised name for this event (if_absent=True prevents races!)
     visitor_id = secrets.token_urlsafe(24)
-    res_path = name_reservation_path(settings.event_id, name)
-    try:
-        await store.put_json(
-            res_path,
-            {
-                "visitorId": visitor_id,
-                "eventId": settings.event_id,
-                "reservedAt": now_iso,
-            },
-            if_absent=True,
-        )
-    except PreconditionFailedError as exc:
-        raise DuplicateNameError(
-            "This name is already registered. Sign in again or choose a different display name."
-        ) from exc
-
-    recovery_code = generate_recovery_code()
-    recovery_hash = hash_password(_normalize_recovery_input(recovery_code))
-
     record = {
         "visitorId": visitor_id,
+        "sessionId": visitor_id,
         "eventId": settings.event_id,
         "name": name,
-        "normalizedNameHash": hashlib.sha256(normalize_name(name).encode("utf-8")).hexdigest()[:32],
+        "normalizedNameHash": normalized_name_hash(name),
         "age": age,
         "email": safe_email,
         "city": safe_city,
@@ -339,7 +293,6 @@ async def register_new_visitor(
         "lastActivityAt": now_iso,
         "visitCount": 1,
         "reloginCount": 0,
-        "recoveryCodeHash": recovery_hash,
         "assignedGiftId": None,
         "assignedGiftNumber": None,
         "assignedAt": None,
@@ -354,56 +307,9 @@ async def register_new_visitor(
         "expiresAt": expires_iso,
     }
 
-    try:
-        await store.put_json(visitor_path(visitor_id), record, if_absent=True)
-    except Exception:
-        await store.delete(res_path)
-        raise
-
+    await store.put_json(visitor_path(visitor_id), record, if_absent=True)
     await _upsert_index_entry(store, record)
-    return visitor_id, _public_session_view(record), recovery_code
-
-
-async def login_returning_visitor(
-    store: BlobStore,
-    *,
-    name: str,
-    recovery_code: str,
-) -> tuple[str, dict[str, Any]]:
-    """Verify returning visitor using normalised name reservation + Argon2id recovery code."""
-    settings = get_settings()
-    res_path = name_reservation_path(settings.event_id, name)
-    res_loaded = await store.get_json(res_path)
-    if res_loaded is None:
-        raise InvalidCredentialsError("Unable to verify your details. Please check your name and recovery code.")
-
-    visitor_id = str(res_loaded[0].get("visitorId", ""))
-    if not visitor_id:
-        raise InvalidCredentialsError("Unable to verify your details. Please check your name and recovery code.")
-
-    vis_loaded = await store.get_json(visitor_path(visitor_id))
-    if vis_loaded is None or _is_expired(vis_loaded[0], utc_now()):
-        raise InvalidCredentialsError("Unable to verify your details. Please check your name and recovery code.")
-
-    stored_hash = str(vis_loaded[0].get("recoveryCodeHash", ""))
-    if not stored_hash or not verify_password(_normalize_recovery_input(recovery_code), stored_hash):
-        raise InvalidCredentialsError("Unable to verify your details. Please check your name and recovery code.")
-
-    now = utc_now()
-    now_iso = to_iso(now)
-    expires_iso = to_iso(now + timedelta(days=settings.visitor_retention_days))
-
-    def _update(cur: dict[str, Any] | None) -> tuple[dict[str, Any], None]:
-        base = _migrate_legacy_record(dict(cur or vis_loaded[0]))
-        base["lastActivityAt"] = now_iso
-        base["visitCount"] = int(base.get("visitCount", 1)) + 1
-        base["reloginCount"] = int(base.get("reloginCount", 0)) + 1
-        base["expiresAt"] = expires_iso
-        return base, None
-
-    saved, _, _ = await store.update_json_atomic(visitor_path(visitor_id), _update)
-    await _upsert_index_entry(store, saved)
-    return visitor_id, _public_session_view(saved)
+    return visitor_id, _public_session_view(record)
 
 
 async def update_visitor_display_name(
@@ -412,45 +318,22 @@ async def update_visitor_display_name(
     visitor_id: str,
     new_name: str,
 ) -> dict[str, Any]:
-    """Update authenticated visitor's display name while preserving ID, gift, and history."""
-    settings = get_settings()
+    """Update authenticated visitor's display name for this session while preserving ID and gift."""
     now_iso = to_iso(utc_now())
     loaded = await store.get_json(visitor_path(visitor_id))
     if loaded is None or _is_expired(loaded[0], utc_now()):
         raise VisitorNotFoundError("Visitor session not found or expired.")
 
     old_record = loaded[0]
-    old_name = str(old_record.get("name", ""))
-    old_norm = normalize_name(old_name)
-    new_norm = normalize_name(new_name)
-
-    if old_norm != new_norm:
-        new_res_path = name_reservation_path(settings.event_id, new_name)
-        try:
-            await store.put_json(
-                new_res_path,
-                {
-                    "visitorId": visitor_id,
-                    "eventId": settings.event_id,
-                    "reservedAt": now_iso,
-                },
-                if_absent=True,
-            )
-        except PreconditionFailedError as exc:
-            raise DuplicateNameError(
-                "This name is already registered. Please choose a different display name."
-            ) from exc
 
     def _update(cur: dict[str, Any] | None) -> tuple[dict[str, Any], None]:
         base = _migrate_legacy_record(dict(cur or old_record))
         base["name"] = new_name
-        base["normalizedNameHash"] = hashlib.sha256(new_norm.encode("utf-8")).hexdigest()[:32]
+        base["normalizedNameHash"] = normalized_name_hash(new_name)
         base["lastActivityAt"] = now_iso
         return base, None
 
     saved, _, _ = await store.update_json_atomic(visitor_path(visitor_id), _update)
-    if old_norm != new_norm and old_name:
-        await store.delete(name_reservation_path(settings.event_id, old_name))
     await _upsert_index_entry(store, saved)
     return _public_session_view(saved)
 
@@ -774,8 +657,10 @@ def _decorate_visitor_row(entry: dict[str, Any]) -> dict[str, Any]:
     date_ist, time_ist = format_ist_parts(entry.get("entryAt"))
     last_date_ist, last_time_ist = format_ist_parts(entry.get("lastActivityAt"))
     assigned_gid = entry.get("assignedGiftId")
+    vid = entry.get("visitorId", "")
     return {
-        "visitorId": entry.get("visitorId", ""),
+        "visitorId": vid,
+        "sessionId": entry.get("sessionId") or vid,
         "name": entry.get("name", ""),
         "age": entry.get("age"),
         "email": entry.get("email"),
@@ -792,6 +677,7 @@ def _decorate_visitor_row(entry: dict[str, Any]) -> dict[str, Any]:
         "assignedGiftId": assigned_gid,
         "assignedGiftNumber": entry.get("assignedGiftNumber")
         or (gift_id_to_number(assigned_gid) if assigned_gid else None),
+        "giftTitle": entry.get("giftTitle") or (GIFT_TITLES.get(assigned_gid) if assigned_gid else None),
         "claimStatus": entry.get("claimStatus") or ("claimed" if assigned_gid else "unclaimed"),
         "giftOpened": bool(entry.get("giftOpened", False)),
         "replayCount": int(entry.get("replayCount", 0)),
@@ -805,8 +691,8 @@ def _compute_stats(records: list[dict[str, Any]], sharing: dict[str, Any]) -> di
     today_ist = now.astimezone(IST).strftime("%Y-%m-%d")
 
     total_visits = 0
+    legacy_relogins = 0
     today_visitors = 0
-    returning_visitors = 0
     claimed = 0
     delivered = 0
     opened = 0
@@ -815,15 +701,20 @@ def _compute_stats(records: list[dict[str, Any]], sharing: dict[str, Any]) -> di
     tablet = 0
     total_downloads = 0
     total_replays = 0
+    distinct_name_hashes: set[str] = set()
     distribution: dict[str, int] = {gid: 0 for gid in ALL_GIFT_IDS}
 
     for entry in records:
         total_visits += int(entry.get("visitCount", 1))
+        legacy_relogins += int(entry.get("reloginCount", 0))
+        nhash = entry.get("normalizedNameHash") or (
+            normalized_name_hash(str(entry.get("name", ""))) if entry.get("name") else ""
+        )
+        if nhash:
+            distinct_name_hashes.add(nhash)
         entry_date_ist, _ = format_ist_parts(entry.get("entryAt"))
         if entry_date_ist == today_ist:
             today_visitors += 1
-        if int(entry.get("reloginCount", 0)) > 0 or int(entry.get("visitCount", 1)) > 1:
-            returning_visitors += 1
         dev = entry.get("deviceCategory", "unknown")
         if dev == "mobile":
             mobile += 1
@@ -843,19 +734,45 @@ def _compute_stats(records: list[dict[str, Any]], sharing: dict[str, Any]) -> di
         total_downloads += int(entry.get("greetingDownloadCount", 0))
         total_replays += int(entry.get("replayCount", 0))
 
+    total_entries = len(records)
+    estimated_unique = len(distinct_name_hashes) if records else 0
+    repeat_entries = max(0, total_entries - estimated_unique) + legacy_relogins
+
     max_gid = max(distribution, key=lambda g: distribution[g])
     min_gid = min(distribution, key=lambda g: distribution[g])
-    most_freq = {"giftId": max_gid, "giftNumber": gift_id_to_number(max_gid), "count": distribution[max_gid]} if distribution[max_gid] > 0 else None
-    least_freq = {"giftId": min_gid, "giftNumber": gift_id_to_number(min_gid), "count": distribution[min_gid]} if claimed > 0 else None
+    most_freq = (
+        {
+            "giftId": max_gid,
+            "giftNumber": gift_id_to_number(max_gid),
+            "giftTitle": GIFT_TITLES[max_gid],
+            "count": distribution[max_gid],
+        }
+        if distribution[max_gid] > 0
+        else None
+    )
+    least_freq = (
+        {
+            "giftId": min_gid,
+            "giftNumber": gift_id_to_number(min_gid),
+            "giftTitle": GIFT_TITLES[min_gid],
+            "count": distribution[min_gid],
+        }
+        if claimed > 0
+        else None
+    )
 
     return {
-        "totalRegisteredVisitors": len(records),
+        "totalEntries": total_entries,
+        "totalRegisteredVisitors": total_entries,
+        "estimatedUniqueVisitors": estimated_unique,
+        "uniqueVisitors": estimated_unique,
+        "totalRepeatVisits": repeat_entries,
+        "returningVisitors": repeat_entries,
         "totalVisits": total_visits,
-        "uniqueVisitors": len(records),
         "todayVisitors": today_visitors,
-        "returningVisitors": returning_visitors,
+        "totalGiftsReceived": claimed,
         "claimedVisitors": claimed,
-        "unclaimedVisitors": max(0, len(records) - claimed),
+        "unclaimedVisitors": max(0, total_entries - claimed),
         "giftsDelivered": delivered,
         "giftsOpened": opened,
         "mostFrequentlyAwardedGift": most_freq,
@@ -869,7 +786,12 @@ def _compute_stats(records: list[dict[str, Any]], sharing: dict[str, Any]) -> di
         "invitationsOpened": int(sharing.get("invitationsOpened", 0)),
         "giftsClaimedViaInvites": int(sharing.get("giftsClaimedViaInvites", 0)),
         "giftDistribution": [
-            {"giftId": gid, "giftNumber": gift_id_to_number(gid), "count": distribution[gid]}
+            {
+                "giftId": gid,
+                "giftNumber": gift_id_to_number(gid),
+                "giftTitle": GIFT_TITLES[gid],
+                "count": distribution[gid],
+            }
             for gid in ALL_GIFT_IDS
         ],
         "retentionDays": settings.visitor_retention_days,
@@ -1002,12 +924,7 @@ async def get_filtered_export_rows(
 
 
 async def delete_visitor_record(store: BlobStore, visitor_id: str) -> bool:
-    settings = get_settings()
     loaded = await store.get_json(visitor_path(visitor_id))
-    if loaded is not None:
-        name = str(loaded[0].get("name", ""))
-        if name:
-            await store.delete(name_reservation_path(settings.event_id, name))
     await store.delete(visitor_path(visitor_id))
     await _remove_index_entry(store, visitor_id)
     return loaded is not None

@@ -1,13 +1,12 @@
 /**
- * Full interactive Snowball & Snowman Physics Engine inspired by the supplied reference recording:
+ * Phase 4 Complete Interactive Snowball & Snowman Physics Engine:
  * - Multiple independent textured organic snowballs
- * - Rolling along accumulated snow grows balls and carves real depressions
- * - Lift & drag existing snowballs cleanly
- * - Gentle placement rests on snowbank without exploding
- * - Stacking 2 balls -> minimal snowman (dark eyes, carrot nose, slender twig arms)
- * - Stacking 3 balls -> classic 3-tier snowman (adds burgundy knit scarf & subtle buttons)
- * - Stacking 4+ balls / instability / hard hit -> tilt wobble -> crumbles back into a real snow mound!
- * - High-speed throwing with gravity, drag, ground bounce, and 3D tree/gift impact hook.
+ * - Rolling through snow grows ball & carves real depressions
+ * - Larger touch-friendly snap tolerance + soft golden snap-ring preview while dragging near a stack target
+ * - Gentle placement rests smoothly without exploding
+ * - 2-tier minimal snowman (eyes, carrot nose, slender twig arms)
+ * - 3-tier classic snowman (burgundy knitted scarf, coal buttons, refined dark felt winter hat!)
+ * - 4th+ ball / top-heavy / off-center / hard throw -> tilt wobble -> crumbles cleanly back into a real snow mound!
  */
 
 import type { SnowHeightMap } from '../SnowAccumulation/snowHeightMap';
@@ -22,10 +21,10 @@ export interface Snowball {
   maxRadius: number;
   angle: number;
   vAngle: number;
-  seed: number; // for subtle organic hand-rolled silhouette
+  seed: number;
   state: 'held' | 'flying' | 'resting' | 'collapsing';
   stackId: number | null;
-  stackOrder: number; // 0 = bottom, 1 = middle, 2 = head, 3+ = unstable overload!
+  stackOrder: number;
   stackOffsetX: number;
   life: number;
 }
@@ -61,9 +60,9 @@ export class SnowballSystem {
   private nextBallId = 1;
   private nextStackId = 1;
   private heldBallId: number | null = null;
-  private rollAccum = 0;
+  private previewSnapTarget: Snowball | null = null;
 
-  constructor(poolSize = 200) {
+  constructor(poolSize = 220) {
     for (let i = 0; i < poolSize; i++) {
       this.burstPool.push({
         active: false,
@@ -94,14 +93,15 @@ export class SnowballSystem {
     this.balls = [];
     this.stacks = [];
     this.heldBallId = null;
+    this.previewSnapTarget = null;
   }
 
-  findBallAt(x: number, y: number): Snowball | null {
-    // Check top-most (highest stackOrder / last rendered) first
+  findBallAt(x: number, y: number, isTouch = false): Snowball | null {
+    const pad = isTouch ? 14 : 8;
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const b = this.balls[i];
       if (b.state === 'collapsing') continue;
-      if (Math.hypot(x - b.x, y - b.y) <= Math.max(22, b.radius + 7)) {
+      if (Math.hypot(x - b.x, y - b.y) <= Math.max(isTouch ? 28 : 22, b.radius + pad)) {
         return b;
       }
     }
@@ -109,13 +109,11 @@ export class SnowballSystem {
   }
 
   grabExisting(ball: Snowball): void {
-    // Detach cleanly from stack if grabbing a stacked ball
     if (ball.stackId !== null) {
       const stack = this.stacks.find((s) => s.id === ball.stackId);
       if (stack) {
         const idx = stack.ballIds.indexOf(ball.id);
         if (idx >= 0) {
-          // Only grab top ball cleanly or detach everything above
           const detachedIds = stack.ballIds.slice(idx);
           stack.ballIds = stack.ballIds.slice(0, idx);
           detachedIds.forEach((did) => {
@@ -124,7 +122,7 @@ export class SnowballSystem {
               db.stackId = null;
               db.stackOrder = 0;
               db.state = 'flying';
-              db.vy = -40;
+              db.vy = -38;
             }
           });
           if (stack.ballIds.length <= 1) {
@@ -149,7 +147,6 @@ export class SnowballSystem {
   }
 
   startGathering(x: number, y: number, snowMap: SnowHeightMap): Snowball {
-    // Limit resting snowballs gracefully to preserve mobile performance
     if (this.balls.length >= 12) {
       const oldestFree = this.balls.find((b) => b.stackId === null && b.state === 'resting');
       if (oldestFree) {
@@ -163,8 +160,8 @@ export class SnowballSystem {
       y,
       vx: 0,
       vy: 0,
-      radius: 10,
-      maxRadius: 27,
+      radius: 12,
+      maxRadius: 29,
       angle: 0,
       vAngle: 0,
       seed: Math.random() * 100,
@@ -176,14 +173,21 @@ export class SnowballSystem {
     };
     this.balls.push(ball);
     this.heldBallId = ball.id;
-    this.rollAccum = 0;
-    if (y >= snowMap.getSurfaceY(x) - 54) {
-      snowMap.scoop(x, 3.8, 4);
+    if (y >= snowMap.getSurfaceY(x) - 64) {
+      snowMap.scoop(x, 4.2, 5);
     }
     return ball;
   }
 
-  moveHeld(x: number, y: number, vx: number, vy: number, dx: number, snowMap: SnowHeightMap): void {
+  moveHeld(
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    dx: number,
+    snowMap: SnowHeightMap,
+    isMobile = false
+  ): void {
     const ball = this.activeHeldBall;
     if (!ball) return;
     ball.x = x;
@@ -192,71 +196,74 @@ export class SnowballSystem {
     ball.vy = Math.max(-920, Math.min(920, vy));
     ball.angle += dx * 0.04;
 
-    // Rolling along the snowbank grows the snowball and carves a visible groove!
     const surfY = snowMap.getSurfaceY(x);
-    if (y >= surfY - ball.radius - 26 && Math.abs(dx) > 0.6) {
-      const scooped = snowMap.scoop(x, Math.min(2.6, Math.abs(dx) * 0.16), 4);
-      this.rollAccum += scooped;
-      if (scooped > 0.05) {
-        ball.radius = Math.min(ball.maxRadius, ball.radius + scooped * 0.34);
-        if (Math.random() < 0.35) {
+    if (y >= surfY - ball.radius - 34 && Math.abs(dx) > 0.5) {
+      const scooped = snowMap.scoop(x, Math.min(2.8, Math.abs(dx) * 0.18), 5);
+      if (scooped > 0.04) {
+        ball.radius = Math.min(ball.maxRadius, ball.radius + scooped * 0.36);
+        if (Math.random() < 0.38) {
           this.spawnBurst(x - Math.sign(dx) * ball.radius * 0.5, surfY - 2, 1, {
-            speed: 45,
-            upwardBias: 36,
+            speed: 48,
+            upwardBias: 38,
           });
         }
       }
     }
+
+    // Update live magnetic golden snap-ring preview!
+    this.previewSnapTarget = this.findStackTarget(ball, isMobile);
   }
 
-  releaseHeld(vx: number, vy: number, snowMap: SnowHeightMap): void {
+  releaseHeld(vx: number, vy: number, snowMap: SnowHeightMap, isMobile = false): void {
     const ball = this.activeHeldBall;
     if (!ball) return;
     this.heldBallId = null;
+    this.previewSnapTarget = null;
 
     const speed = Math.hypot(vx, vy);
     const surfY = snowMap.getSurfaceY(ball.x);
 
-    // 1) Check stacking onto an existing resting snowball or snowman!
-    const stackTarget = this.findStackTarget(ball);
-    if (stackTarget && speed < 440) {
+    // 1) Generous stacking check (larger snap tolerance on mobile!)
+    const stackTarget = this.findStackTarget(ball, isMobile);
+    if (stackTarget && speed < 490) {
       this.attachToStack(ball, stackTarget);
       return;
     }
 
     // 2) Gentle placement near the ground rests smoothly without breaking
-    if (speed < 310 && ball.y + ball.radius >= surfY - 68) {
+    if (speed < 340 && ball.y + ball.radius >= surfY - 78) {
       ball.state = 'resting';
-      ball.y = Math.min(ball.y, surfY - ball.radius + 3);
-      ball.vx = vx * 0.12;
+      ball.y = Math.min(ball.y, surfY - ball.radius + 4);
+      ball.vx = vx * 0.1;
       ball.vy = 0;
       return;
     }
 
-    // 3) Otherwise throw physically!
+    // 3) Throw physically
     ball.state = 'flying';
     ball.vx = Math.max(-940, Math.min(940, vx * 0.92));
     ball.vy = Math.max(-940, Math.min(720, vy * 0.92));
     ball.vAngle = vx * 0.01;
   }
 
-  private findStackTarget(ball: Snowball): Snowball | null {
+  private findStackTarget(ball: Snowball, isMobile = false): Snowball | null {
     let best: Snowball | null = null;
     let bestDist = Infinity;
+    const horizMult = isMobile ? 1.85 : 1.55;
+    const vertSlack = isMobile ? 64 : 50;
 
     for (const other of this.balls) {
       if (other.id === ball.id || other.state !== 'resting') continue;
-      // Only allow stacking onto the top of a stack or an unstacked resting ball
       if (other.stackId !== null) {
         const stack = this.stacks.find((s) => s.id === other.stackId);
         if (!stack || stack.collapsing) continue;
         if (stack.ballIds[stack.ballIds.length - 1] !== other.id) continue;
       }
       const dx = Math.abs(ball.x - other.x);
-      const dy = other.y - ball.y; // positive if dragged ball is above other
-      const minSnapY = -other.radius * 0.2;
-      const maxSnapY = other.radius + ball.radius + 46;
-      if (dx <= Math.max(other.radius, ball.radius) * 1.45 && dy >= minSnapY && dy <= maxSnapY) {
+      const dy = other.y - ball.y;
+      const minSnapY = -other.radius * 0.25;
+      const maxSnapY = other.radius + ball.radius + vertSlack;
+      if (dx <= Math.max(other.radius, ball.radius) * horizMult && dy >= minSnapY && dy <= maxSnapY) {
         const dist = Math.hypot(dx, dy - (other.radius + ball.radius));
         if (dist < bestDist) {
           bestDist = dist;
@@ -287,35 +294,35 @@ export class SnowballSystem {
 
     const order = stack.ballIds.length;
     const rawOffset = ball.x - target.x;
-    const clampedOffset = Math.max(-target.radius * 0.48, Math.min(target.radius * 0.48, rawOffset));
+    const clampedOffset = Math.max(-target.radius * 0.42, Math.min(target.radius * 0.42, rawOffset));
     ball.stackId = stack.id;
     ball.stackOrder = order;
-    ball.stackOffsetX = clampedOffset * 0.45;
+    ball.stackOffsetX = clampedOffset * 0.35;
     ball.state = 'resting';
     ball.vx = 0;
     ball.vy = 0;
 
-    // Slight gentle shrink for natural snowman proportions when stacking 2nd/3rd ball
-    if (order === 1 && ball.radius > target.radius * 0.92) {
-      ball.radius = Math.max(13, target.radius * 0.8);
-    } else if (order === 2 && ball.radius > target.radius * 0.94) {
-      ball.radius = Math.max(11, target.radius * 0.82);
+    // Gentle sculptural proportion taper for classic snowman silhouette
+    if (order === 1 && ball.radius > target.radius * 0.9) {
+      ball.radius = Math.max(14, target.radius * 0.78);
+    } else if (order === 2 && ball.radius > target.radius * 0.92) {
+      ball.radius = Math.max(11, target.radius * 0.8);
     }
 
     ball.x = target.x + ball.stackOffsetX;
     ball.y = target.y - (target.radius + ball.radius) * 0.82;
     stack.ballIds.push(ball.id);
 
-    this.spawnBurst(ball.x, ball.y + ball.radius * 0.7, 6, { speed: 46, upwardBias: 24 });
+    this.spawnBurst(ball.x, ball.y + ball.radius * 0.7, 7, { speed: 46, upwardBias: 24 });
 
-    // 4th+ ball OR heavily top-heavy/off-center stack triggers Claude-style wobble & collapse!
-    const topHeavy = order >= 1 && ball.radius > target.radius * 1.18;
+    // Unstable 4th+ ball or heavily off-center/top-heavy stack wobbles & collapses into a mound!
+    const topHeavy = order >= 1 && ball.radius > target.radius * 1.2;
     const tooTall = stack.ballIds.length >= 4;
-    const tooOffCenter = Math.abs(rawOffset) > target.radius * 0.82;
+    const tooOffCenter = Math.abs(rawOffset) > target.radius * 0.98;
     if (tooTall || topHeavy || tooOffCenter) {
       stack.collapsing = true;
       stack.collapseTimer = 0;
-      stack.tiltVel = (rawOffset >= 0 ? 1 : -1) * 0.42;
+      stack.tiltVel = (rawOffset >= 0 ? 1 : -1) * 0.44;
     }
   }
 
@@ -365,17 +372,15 @@ export class SnowballSystem {
     snowMap: SnowHeightMap,
     onTargetImpact?: (x: number, y: number, vx: number, vy: number) => void
   ): void {
-    // Slowly grow held ball when held in snow
     const held = this.activeHeldBall;
     if (held) {
       held.life += dt;
-      if (held.y >= snowMap.getSurfaceY(held.x) - held.radius - 38) {
-        const sc = snowMap.scoop(held.x, dt * 4.5, 4);
-        held.radius = Math.min(held.maxRadius, held.radius + Math.max(0.06, sc * 0.45) * dt * 8);
+      if (held.y >= snowMap.getSurfaceY(held.x) - held.radius - 42) {
+        const sc = snowMap.scoop(held.x, dt * 4.8, 4);
+        held.radius = Math.min(held.maxRadius, held.radius + Math.max(0.08, sc * 0.45) * dt * 8);
       }
     }
 
-    // Update snowman stacks (settle gently onto ground & handle unstable collapse!)
     for (let si = this.stacks.length - 1; si >= 0; si--) {
       const stack = this.stacks[si];
       const baseBall = this.balls.find((b) => b.id === stack.ballIds[0]);
@@ -386,11 +391,9 @@ export class SnowballSystem {
 
       if (stack.collapsing) {
         stack.collapseTimer += dt;
-        // Phase 1: wobble & tilt dramatically (~0.52s)
         stack.tiltVel += Math.sign(stack.tiltVel || 1) * dt * 4.8;
         stack.tiltAngle += stack.tiltVel * dt;
 
-        // Position tiers along tilting spine
         let prevY = snowMap.getSurfaceY(stack.baseX) - baseBall.radius + 3;
         let prevX = stack.baseX;
         let prevR = baseBall.radius;
@@ -405,7 +408,6 @@ export class SnowballSystem {
           prevR = tb.radius;
         }
 
-        // Phase 2: break apart cleanly into tumbling snow chunks -> mound on ground!
         if (Math.abs(stack.tiltAngle) > 0.62 || stack.collapseTimer > 0.58) {
           const collapseDir = Math.sign(stack.tiltAngle || 1);
           const moundX = stack.baseX + collapseDir * 14;
@@ -414,19 +416,18 @@ export class SnowballSystem {
           for (let k = 0; k < stack.ballIds.length; k++) {
             const tb = this.balls.find((b) => b.id === stack.ballIds[k]);
             if (!tb) continue;
-            totalMass += tb.radius * 0.7;
+            totalMass += tb.radius * 0.72;
             this.spawnBurst(tb.x, tb.y, 12, { speed: 120, upwardBias: 60 });
             tb.stackId = null;
             tb.state = 'collapsing';
             tb.vx = collapseDir * (55 + k * 42 + Math.random() * 25);
             tb.vy = -45 - k * 18;
           }
-          snowMap.depositMound(moundX, Math.min(28, totalMass * 0.55));
+          snowMap.depositMound(moundX, Math.min(30, totalMass * 0.58));
           this.stacks.splice(si, 1);
         }
       } else {
-        // Keep base settled smoothly onto changing height-map
-        const targetBaseY = snowMap.getSurfaceY(stack.baseX) - baseBall.radius + 3;
+        const targetBaseY = snowMap.getSurfaceY(stack.baseX) - baseBall.radius + 4;
         baseBall.y += (targetBaseY - baseBall.y) * Math.min(1, dt * 8);
         baseBall.x = stack.baseX;
         let prevY = baseBall.y;
@@ -444,20 +445,18 @@ export class SnowballSystem {
       }
     }
 
-    // Update free / flying / collapsing snowballs
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const b = this.balls[i];
       if (b.state === 'held' || (b.state === 'resting' && b.stackId !== null)) continue;
 
       if (b.state === 'resting') {
-        const gy = snowMap.getSurfaceY(b.x) - b.radius + 3;
+        const gy = snowMap.getSurfaceY(b.x) - b.radius + 4;
         b.y += (gy - b.y) * Math.min(1, dt * 7);
         b.x += b.vx * dt;
         b.vx *= Math.pow(0.06, dt);
         continue;
       }
 
-      // Flying or collapsing
       b.vy += 650 * dt;
       b.vx *= Math.pow(0.84, dt * 10);
       b.x += b.vx * dt;
@@ -472,7 +471,6 @@ export class SnowballSystem {
         b.vx = -Math.abs(b.vx) * 0.4;
       }
 
-      // Check collision against an existing snowman stack!
       if (b.state === 'flying') {
         for (const st of this.stacks) {
           if (st.collapsing) continue;
@@ -484,16 +482,17 @@ export class SnowballSystem {
             this.triggerStackCollapse(st, Math.sign(b.vx || 1));
             this.spawnBurst(b.x, b.y, 14, { speed: 125, upwardBias: 60 });
             this.balls.splice(i, 1);
-            continue;
+            break;
           }
         }
-        // Check approximate mid-screen impact with 3D carousel / tree zone
+        if (!this.balls[i] || this.balls[i] !== b) continue;
+
         const inZone =
-          b.y > height * 0.24 &&
-          b.y < height * 0.66 &&
+          b.y > height * 0.2 &&
+          b.y < height * 0.68 &&
           b.x > width * 0.22 &&
-          b.x < width * 0.78 &&
-          Math.hypot(b.vx, b.vy) > 260;
+          b.x < width * 0.88 &&
+          Math.hypot(b.vx, b.vy) > 250;
         if (inZone && onTargetImpact) {
           onTargetImpact(b.x, b.y, b.vx, b.vy);
         }
@@ -510,16 +509,14 @@ export class SnowballSystem {
           snowMap.deposit(b.x, Math.min(10, b.radius * 0.34), 4);
           this.balls.splice(i, 1);
         } else {
-          // Gentle landing stays resting!
           b.state = 'resting';
-          b.y = Math.min(surfY - b.radius + 3, height - b.radius);
+          b.y = Math.min(surfY - b.radius + 4, height - b.radius);
           b.vx *= 0.2;
           b.vy = 0;
         }
       }
     }
 
-    // Update burst puff particles
     for (let i = 0; i < this.burstPool.length; i++) {
       const p = this.burstPool[i];
       if (!p.active) continue;
@@ -542,7 +539,6 @@ export class SnowballSystem {
     ctx.translate(b.x, b.y);
     ctx.rotate(b.angle * 0.25);
 
-    // Subtle organic hand-packed silhouette (inspired by reference recording)
     const steps = 16;
     ctx.beginPath();
     for (let i = 0; i <= steps; i++) {
@@ -566,14 +562,14 @@ export class SnowballSystem {
       0,
       b.radius * 1.04
     );
-    grad.addColorStop(0, '#F7FAFC');
-    grad.addColorStop(0.58, '#DDE5EE');
-    grad.addColorStop(1, '#9BAFC4');
+    grad.addColorStop(0, '#FAFBFD');
+    grad.addColorStop(0.56, '#DCE4EE');
+    grad.addColorStop(1, '#96ACC2');
     ctx.fillStyle = grad;
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+    ctx.lineWidth = 0.85;
     ctx.stroke();
     ctx.restore();
   }
@@ -588,19 +584,17 @@ export class SnowballSystem {
     const torso = ordered.length >= 3 ? ordered[1] : ordered[0];
 
     ctx.save();
-    // Slender twig arms on torso
+    // Slender twig arms
     ctx.strokeStyle = '#3B2820';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     const armY = torso.y - torso.radius * 0.12;
-    // Left twig arm
     ctx.beginPath();
     ctx.moveTo(torso.x - torso.radius * 0.84, armY);
     ctx.lineTo(torso.x - torso.radius * 1.72, armY - torso.radius * 0.5);
     ctx.moveTo(torso.x - torso.radius * 1.42, armY - torso.radius * 0.34);
     ctx.lineTo(torso.x - torso.radius * 1.62, armY - torso.radius * 0.68);
     ctx.stroke();
-    // Right twig arm
     ctx.beginPath();
     ctx.moveTo(torso.x + torso.radius * 0.84, armY);
     ctx.lineTo(torso.x + torso.radius * 1.7, armY - torso.radius * 0.46);
@@ -608,42 +602,44 @@ export class SnowballSystem {
     ctx.lineTo(torso.x + torso.radius * 1.6, armY - torso.radius * 0.65);
     ctx.stroke();
 
-    // Rotate head facial details & scarf naturally with wobble tilt during collapse
     if (ordered.length >= 3) {
+      // Refined burgundy knitted scarf with gold trim stitch
       const neckY = head.y + head.radius * 0.72;
       ctx.save();
       ctx.translate(head.x, neckY);
       ctx.rotate(stack.tiltAngle * 0.85);
-      ctx.fillStyle = '#8A2A2D';
+      ctx.fillStyle = '#781C2D';
       ctx.beginPath();
-      ctx.roundRect(-head.radius * 0.88, -4, head.radius * 1.76, 9.5, 4.5);
+      ctx.roundRect(-head.radius * 0.92, -4.5, head.radius * 1.84, 10, 4.5);
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(head.radius * 0.38, 2);
-      ctx.lineTo(head.radius * 0.72, 18);
-      ctx.lineTo(head.radius * 0.26, 21);
+      ctx.moveTo(head.radius * 0.36, 2);
+      ctx.lineTo(head.radius * 0.72, 19);
+      ctx.lineTo(head.radius * 0.24, 22);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(232, 211, 170, 0.55)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(232, 211, 170, 0.65)';
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([2.5, 2]);
       ctx.beginPath();
-      ctx.moveTo(-head.radius * 0.68, 1);
-      ctx.lineTo(head.radius * 0.68, 1);
+      ctx.moveTo(-head.radius * 0.72, 0.8);
+      ctx.lineTo(head.radius * 0.72, 0.8);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
 
-      // Tiny minimal coal buttons on middle torso
+      // Coal buttons on middle torso
       ctx.fillStyle = '#1E242D';
       ctx.beginPath();
-      ctx.arc(torso.x, torso.y + torso.radius * 0.08, 1.9, 0, Math.PI * 2);
-      ctx.arc(torso.x, torso.y + torso.radius * 0.44, 1.9, 0, Math.PI * 2);
+      ctx.arc(torso.x, torso.y + torso.radius * 0.06, 2.0, 0, Math.PI * 2);
+      ctx.arc(torso.x, torso.y + torso.radius * 0.44, 2.0, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.save();
     ctx.translate(head.x, head.y);
     ctx.rotate(stack.tiltAngle * 0.9);
-    // Minimalist coal eyes
+    // Coal eyes
     const eyeY = -head.radius * 0.14;
     const eyeSpacing = head.radius * 0.34;
     ctx.fillStyle = '#1B2028';
@@ -652,43 +648,71 @@ export class SnowballSystem {
     ctx.arc(eyeSpacing, eyeY, Math.max(1.5, head.radius * 0.11), 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle delicate burnt-orange carrot nose
+    // Carrot nose
     ctx.fillStyle = '#C96333';
     ctx.beginPath();
     ctx.moveTo(-1.5, head.radius * 0.02);
-    ctx.lineTo(head.radius * 0.72, head.radius * 0.14);
+    ctx.lineTo(head.radius * 0.74, head.radius * 0.14);
     ctx.lineTo(-1.5, head.radius * 0.24);
     ctx.closePath();
     ctx.fill();
+
+    // Refined felt winter hat on completed 3-tier snowman!
+    if (ordered.length >= 3) {
+      const hatBaseY = -head.radius * 0.76;
+      ctx.fillStyle = '#181E27';
+      ctx.beginPath();
+      ctx.ellipse(0, hatBaseY, head.radius * 0.98, head.radius * 0.18, -0.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-head.radius * 0.56, hatBaseY - head.radius * 0.88, head.radius * 1.12, head.radius * 0.88, 3);
+      ctx.fill();
+      // Burgundy hat band with tiny gold sheen
+      ctx.fillStyle = '#781C2D';
+      ctx.fillRect(-head.radius * 0.56, hatBaseY - head.radius * 0.22, head.radius * 1.12, head.radius * 0.2);
+    }
+
     ctx.restore();
     ctx.restore();
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    // Draw ground contact shadows first
+    // Contact shadows under resting ground snowballs
     ctx.save();
     for (const b of this.balls) {
       if (b.state === 'resting' && b.stackOrder === 0) {
-        ctx.fillStyle = 'rgba(18, 30, 48, 0.24)';
+        ctx.fillStyle = 'rgba(18, 30, 48, 0.28)';
         ctx.beginPath();
-        ctx.ellipse(b.x, b.y + b.radius - 1, b.radius * 0.95, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(b.x, b.y + b.radius - 1, b.radius * 0.98, 4.5, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
     ctx.restore();
 
-    // Draw all balls bottom-to-top
+    // Soft golden magnetic snap-ring indicator when hovering a dragged ball over a stack target
+    if (this.previewSnapTarget) {
+      const t = this.previewSnapTarget;
+      const snapY = t.y - t.radius * 1.45;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(232, 211, 170, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(t.x, snapY, Math.max(12, t.radius * 0.72), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     const sorted = [...this.balls].sort((a, b) => a.stackOrder - b.stackOrder);
     for (const b of sorted) {
       this.drawOrganicBall(ctx, b);
     }
 
-    // Draw snowman minimal facial & scarf details on top of stacked balls
     for (const st of this.stacks) {
       this.drawSnowmanDetails(ctx, st);
     }
 
-    // Draw soft burst snow / golden motes
     ctx.save();
     for (let i = 0; i < this.burstPool.length; i++) {
       const p = this.burstPool[i];

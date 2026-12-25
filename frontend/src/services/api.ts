@@ -4,6 +4,7 @@ import type { DeviceCategory } from '../utils/device';
 export interface AssignedGift {
   giftId: GiftId;
   giftNumber: string;
+  giftTitle?: string | null;
   slotIndex: number;
   assignedAt: string | null;
   opened: boolean;
@@ -13,11 +14,10 @@ export interface AssignedGift {
 
 export interface VisitorProfile {
   visitorId: string;
+  sessionId?: string;
   name: string;
   hasEntered: boolean;
   hasClaimedGift: boolean;
-  reloginCount: number;
-  hasRecoveryCode: boolean;
 }
 
 export interface SessionResponse {
@@ -33,7 +33,6 @@ export interface EnterVisitorResponse {
   eventId?: string;
   visitor?: VisitorProfile | null;
   assignedGift?: AssignedGift | null;
-  recoveryCode?: string;
 }
 
 export interface ClaimGiftResponse {
@@ -69,15 +68,20 @@ export interface AdminStatusResponse {
 export interface GiftDistributionItem {
   giftId: GiftId;
   giftNumber: string;
+  giftTitle?: string;
   count: number;
 }
 
 export interface AdminStats {
+  totalEntries: number;
   totalRegisteredVisitors: number;
-  totalVisits: number;
+  estimatedUniqueVisitors: number;
   uniqueVisitors: number;
-  todayVisitors: number;
+  totalRepeatVisits: number;
   returningVisitors: number;
+  totalVisits: number;
+  todayVisitors: number;
+  totalGiftsReceived: number;
   claimedVisitors: number;
   unclaimedVisitors: number;
   giftsDelivered: number;
@@ -100,6 +104,7 @@ export interface AdminStats {
 
 export interface AdminVisitorRow {
   visitorId: string;
+  sessionId: string;
   name: string;
   age: number | null;
   email: string | null;
@@ -115,6 +120,7 @@ export interface AdminVisitorRow {
   reloginCount: number;
   assignedGiftId: GiftId | null;
   assignedGiftNumber: string | null;
+  giftTitle: string | null;
   claimStatus: 'claimed' | 'unclaimed';
   giftOpened: boolean;
   replayCount: number;
@@ -206,13 +212,6 @@ export function submitVisitorEntry(payload: {
       minorConsentConfirmed: Boolean(payload.minorConsentConfirmed),
       inviteId: payload.inviteId || null,
     }),
-  });
-}
-
-export function loginReturningVisitor(name: string, recoveryCode: string): Promise<SessionResponse> {
-  return requestJson<SessionResponse>('/api/visitor/login', {
-    method: 'POST',
-    body: JSON.stringify({ name: name.trim(), recoveryCode: recoveryCode.trim() }),
   });
 }
 

@@ -1,5 +1,5 @@
-"""Public visitor routes: session, entry, re-login, editable display name,
-one-time balanced gift claim, replay/download analytics, invitations, reverse city."""
+"""Public visitor routes: session, unlimited intentional re-entry, editable display name,
+one-gift-per-session balanced claim, replay/download analytics, invitations, reverse city."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from backend.app.models.schemas import (
     ReverseCityRequest,
     UpdateDisplayNameRequest,
     VisitorEnterRequest,
-    VisitorLoginRequest,
     is_valid_email,
     is_valid_ordinary_age,
 )
@@ -39,15 +38,12 @@ from backend.app.security.cookies import (
     set_visitor_cookie,
 )
 from backend.app.services.visitor_service import (
-    DuplicateNameError,
-    InvalidCredentialsError,
     InvitationNotFoundError,
     VisitorNotFoundError,
     claim_gift_atomic,
     create_invitation,
     get_invitation,
     get_visitor_session,
-    login_returning_visitor,
     mark_gift_opened,
     record_delivery_replay,
     record_greeting_download,
@@ -141,64 +137,19 @@ async def visitor_enter(
             detail="Please enter a valid email address, or leave it blank.",
         )
 
-    existing_visitor_id = verify_cookie_value(request.cookies.get(VISITOR_COOKIE))
-    try:
-        visitor_id, session_view, recovery_code = await register_new_visitor(
-            store,
-            existing_visitor_id=existing_visitor_id,
-            name=payload.name,
-            age=age_val,
-            email=payload.email,
-            city=payload.city,
-            device_category=payload.deviceCategory,
-            minor_consent_confirmed=payload.minorConsentConfirmed,
-            invite_id=payload.inviteId,
-        )
-    except DuplicateNameError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-    set_visitor_cookie(response, sign_cookie_value(visitor_id))
-    result: dict[str, object] = {"flow": "visitor", **session_view}
-    if recovery_code:
-        result["recoveryCode"] = recovery_code
-    return result
-
-
-@router.post("/visitor/login")
-async def visitor_login(
-    payload: VisitorLoginRequest,
-    request: Request,
-    response: Response,
-) -> dict[str, object]:
-    """Authenticate a returning visitor using normalised name + private recovery code."""
-    settings = get_settings()
-    store = get_blob_store()
-
-    allowed, retry_after = await check_and_increment_rate_limit(
+    visitor_id, session_view = await register_new_visitor(
         store,
-        "visitor_login",
-        _client_rate_key(request),
-        max_attempts=settings.login_rate_limit_max * 2,
-        window_seconds=settings.login_rate_limit_window_seconds,
+        name=payload.name,
+        age=age_val,
+        email=payload.email,
+        city=payload.city,
+        device_category=payload.deviceCategory,
+        minor_consent_confirmed=payload.minorConsentConfirmed,
+        invite_id=payload.inviteId,
     )
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many sign-in attempts. Please wait a moment and try again.",
-            headers={"Retry-After": str(retry_after)},
-        )
-
-    try:
-        visitor_id, session_view = await login_returning_visitor(
-            store,
-            name=payload.name,
-            recovery_code=payload.recoveryCode,
-        )
-    except InvalidCredentialsError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
 
     set_visitor_cookie(response, sign_cookie_value(visitor_id))
-    return session_view
+    return {"flow": "visitor", **session_view}
 
 
 @router.patch("/visitor/display-name")
@@ -209,7 +160,7 @@ async def visitor_update_name(
     store = get_blob_store()
     visitor_id = verify_cookie_value(request.cookies.get(VISITOR_COOKIE))
     if not visitor_id:
-        raise HTTPException(status_code=401, detail="Please sign in first.")
+        raise HTTPException(status_code=401, detail="Please enter your name first.")
     try:
         return await update_visitor_display_name(
             store,
@@ -218,8 +169,6 @@ async def visitor_update_name(
         )
     except VisitorNotFoundError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
-    except DuplicateNameError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/visitor/logout")

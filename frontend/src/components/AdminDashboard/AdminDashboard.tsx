@@ -232,21 +232,21 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
         {/* Primary KPI Grid */}
         {stats && (
           <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-            <StatCard label="Registered Visitors" value={stats.totalRegisteredVisitors} icon={<Users className="h-4 w-4 text-[#D4AF75]" />} />
-            <StatCard label="Unique Visitors" value={stats.uniqueVisitors} icon={<Users className="h-4 w-4 text-[#C9E9FF]" />} />
+            <StatCard label="Total Website Entries" value={stats.totalEntries ?? stats.totalRegisteredVisitors} icon={<Users className="h-4 w-4 text-[#D4AF75]" />} />
+            <StatCard label="Est. Unique Visitors" value={stats.estimatedUniqueVisitors ?? stats.uniqueVisitors} icon={<Users className="h-4 w-4 text-[#C9E9FF]" />} />
+            <StatCard label="Total Repeat Visits" value={stats.totalRepeatVisits ?? stats.returningVisitors} icon={<RotateCw className="h-4 w-4 text-[#E8D3AA]" />} />
             <StatCard label="Today's Visitors" value={stats.todayVisitors} icon={<Users className="h-4 w-4 text-[#5CE0A0]" />} />
-            <StatCard label="Returning Visitors" value={stats.returningVisitors} icon={<RotateCw className="h-4 w-4 text-[#E8D3AA]" />} />
-            <StatCard label="Claimed Gifts" value={stats.claimedVisitors} icon={<Gift className="h-4 w-4 text-[#D4AF75]" />} />
-            <StatCard label="Unclaimed" value={stats.unclaimedVisitors} icon={<Users className="h-4 w-4 text-[#F4F7FA]/60" />} />
-            <StatCard label="Gifts Delivered" value={stats.giftsDelivered} icon={<Gift className="h-4 w-4 text-[#5CE0A0]" />} />
-            <StatCard label="Gifts Opened" value={stats.giftsOpened} icon={<Gift className="h-4 w-4 text-[#E8D3AA]" />} />
+            <StatCard label="Total Gifts Received" value={stats.totalGiftsReceived ?? stats.claimedVisitors} icon={<Gift className="h-4 w-4 text-[#D4AF75]" />} />
+            <StatCard label="Total Gifts Opened" value={stats.giftsOpened} icon={<Gift className="h-4 w-4 text-[#E8D3AA]" />} />
+            <StatCard label="Unclaimed Sessions" value={stats.unclaimedVisitors} icon={<Users className="h-4 w-4 text-[#F4F7FA]/60" />} />
             <StatCard label="Greeting Downloads" value={stats.greetingDownloads} icon={<Download className="h-4 w-4 text-[#C9E9FF]" />} />
             <StatCard label="Delivery Replays" value={stats.deliveryReplays} icon={<RotateCw className="h-4 w-4 text-[#D4AF75]" />} />
             <StatCard label="Mobile" value={stats.mobileVisitors} icon={<Smartphone className="h-4 w-4 text-[#C9E9FF]" />} />
             <StatCard label="Desktop" value={stats.desktopVisitors} icon={<Monitor className="h-4 w-4 text-[#C9E9FF]" />} />
             <StatCard label="Tablet" value={stats.tabletVisitors} icon={<Tablet className="h-4 w-4 text-[#C9E9FF]" />} />
-            <StatCard label="Invites Created" value={stats.invitationsCreated} icon={<Send className="h-4 w-4 text-[#D4AF75]" />} />
+            <StatCard label="Invitations Created" value={stats.invitationsCreated} icon={<Send className="h-4 w-4 text-[#D4AF75]" />} />
             <StatCard label="Invites Opened" value={stats.invitationsOpened} icon={<Send className="h-4 w-4 text-[#5CE0A0]" />} />
+            <StatCard label="Claimed via Invites" value={stats.giftsClaimedViaInvites} icon={<Gift className="h-4 w-4 text-[#5CE0A0]" />} />
           </section>
         )}
 
@@ -441,40 +441,39 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
             <table className="w-full min-w-[1160px] border-collapse text-left text-[11.5px]">
               <thead>
                 <tr className="border-b border-[#D4AF75]/25 text-[10px] uppercase tracking-wider text-[#D4AF75]">
-                  <th className="py-2.5 pr-2.5">Visitor ID</th>
+                  <th className="py-2.5 pr-2.5">Session ID</th>
                   <th className="py-2.5 pr-2.5">Name</th>
                   <th className="py-2.5 pr-2.5">Age</th>
                   <th className="py-2.5 pr-2.5">Email</th>
                   <th className="py-2.5 pr-2.5">City</th>
                   <th className="py-2.5 pr-2.5">Device</th>
-                  <th className="py-2.5 pr-2.5">Reg Date</th>
-                  <th className="py-2.5 pr-2.5">Reg Time (IST)</th>
-                  <th className="py-2.5 pr-2.5">Gift No.</th>
+                  <th className="py-2.5 pr-2.5">Entry Date</th>
+                  <th className="py-2.5 pr-2.5">Entry Time (IST)</th>
+                  <th className="py-2.5 pr-2.5">Gift No. &amp; Title</th>
                   <th className="py-2.5 pr-2.5">Claim Status</th>
                   <th className="py-2.5 pr-2.5">Open Status</th>
                   <th className="py-2.5 pr-2.5">Last Visit (IST)</th>
-                  <th className="py-2.5 pr-2.5 text-center">Re-logins</th>
                   <th className="py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
                 {loading && !data ? (
                   <tr>
-                    <td colSpan={14} className="py-8 text-center text-[#C9E9FF]/60">
+                    <td colSpan={13} className="py-8 text-center text-[#C9E9FF]/60">
                       Loading visitor records…
                     </td>
                   </tr>
                 ) : (data?.visitors.length ?? 0) === 0 ? (
                   <tr>
-                    <td colSpan={14} className="py-8 text-center text-[#C9E9FF]/60">
+                    <td colSpan={13} className="py-8 text-center text-[#C9E9FF]/60">
                       No visitor records match the current filters.
                     </td>
                   </tr>
                 ) : (
                   data!.visitors.map((row) => (
                     <tr key={row.visitorId} className="hover:bg-white/[0.03]">
-                      <td className="py-2.5 pr-2.5 font-mono text-[10px] text-[#C9E9FF]/60">
-                        {row.visitorId.slice(0, 10)}…
+                      <td className="py-2.5 pr-2.5 font-mono text-[10px] text-[#C9E9FF]/60" title={row.sessionId || row.visitorId}>
+                        {(row.sessionId || row.visitorId).slice(0, 10)}…
                       </td>
                       <td className="py-2.5 pr-2.5 font-semibold text-[#F5EFE5]">{row.name}</td>
                       <td className="py-2.5 pr-2.5 text-[#C9E9FF]/80">{row.age ?? '—'}</td>
@@ -489,8 +488,8 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
                             <span className="inline-block rounded-md border border-[#D4AF75]/35 bg-[#12372A]/75 px-1.5 py-0.5 text-[10px] font-semibold text-[#E8D3AA]">
                               No. {row.assignedGiftNumber}
                             </span>
-                            <p className="max-w-[140px] truncate text-[9.5px] text-[#C9E9FF]/70">
-                              {GIFT_TITLE_BY_ID[row.assignedGiftId]}
+                            <p className="max-w-[165px] truncate text-[10px] text-[#C9E9FF]/75">
+                              {row.giftTitle || GIFT_TITLE_BY_ID[row.assignedGiftId]}
                             </p>
                           </div>
                         ) : (
@@ -503,9 +502,6 @@ export function AdminDashboard({ onLogout, onUnauthorized }: AdminDashboardProps
                       </td>
                       <td className="py-2.5 pr-2.5 text-[#C9E9FF]/70">
                         {row.lastActivityDateIst} {row.lastActivityTimeIst}
-                      </td>
-                      <td className="py-2.5 pr-2.5 text-center font-semibold text-[#D4AF75]">
-                        {row.reloginCount}
                       </td>
                       <td className="py-2.5 text-right">
                         <button

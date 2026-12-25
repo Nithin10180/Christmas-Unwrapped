@@ -2,9 +2,8 @@ import { useState } from 'react';
 import {
   Download,
   Gift,
-  KeyRound,
   Loader2,
-  LogOut,
+  LogIn,
   Pencil,
   RotateCw,
   Send,
@@ -21,8 +20,7 @@ interface ProfileMenuProps {
   onReplayDelivery: () => void;
   onSendToFriend: () => void;
   onDownloadGreeting: () => void;
-  onOpenSignIn: () => void;
-  onLogout: () => void;
+  onEnterAgain: () => void;
   onNameUpdated: (session: SessionResponse) => void;
 }
 
@@ -34,8 +32,7 @@ export function ProfileMenu({
   onReplayDelivery,
   onSendToFriend,
   onDownloadGreeting,
-  onOpenSignIn,
-  onLogout,
+  onEnterAgain,
   onNameUpdated,
 }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
@@ -163,29 +160,17 @@ export function ProfileMenu({
               Send to a Friend
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onOpenSignIn();
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs text-[#F5EFE5] transition hover:bg-[#D4AF75]/12"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-[#D4AF75]" />
-              Sign In Again
-            </button>
-
             {authenticated && (
               <button
                 type="button"
                 onClick={() => {
                   setOpen(false);
-                  onLogout();
+                  onEnterAgain();
                 }}
-                className="mt-1 flex w-full items-center gap-2.5 rounded-xl border-t border-white/10 px-3 py-2 pt-2.5 text-xs text-[#E8B4BC] transition hover:bg-[#781C2D]/30"
+                className="mt-1 flex w-full items-center gap-2.5 rounded-xl border-t border-white/10 px-3 py-2 pt-2.5 text-xs text-[#E8D3AA] transition hover:bg-[#D4AF75]/15"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                Logout
+                <LogIn className="h-3.5 w-3.5 text-[#D4AF75]" />
+                Enter Again
               </button>
             )}
           </div>

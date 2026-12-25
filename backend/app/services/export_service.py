@@ -12,19 +12,19 @@ from openpyxl.styles import Font, PatternFill
 _DANGEROUS_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 EXPORT_HEADERS = [
-    "Visitor ID",
+    "Session ID",
     "Name",
     "Age",
     "Email",
     "City",
     "Device",
-    "Registration Date (IST)",
-    "Registration Time (IST)",
+    "Entry Date (IST)",
+    "Entry Time (IST)",
     "Assigned Gift No.",
+    "Gift Title",
     "Claim Status",
     "Open Status",
     "Last Visit (IST)",
-    "Re-login Count",
 ]
 
 
@@ -43,7 +43,7 @@ def _row_to_values(row: dict[str, Any]) -> list[str]:
         f"{row.get('lastActivityDateIst', '—')} {row.get('lastActivityTimeIst', '')}".strip()
     )
     return [
-        sanitize_cell(row.get("visitorId", "")),
+        sanitize_cell(row.get("sessionId") or row.get("visitorId", "")),
         sanitize_cell(row.get("name", "")),
         "" if row.get("age") is None else str(row.get("age")),
         sanitize_cell(row.get("email") or ""),
@@ -52,10 +52,10 @@ def _row_to_values(row: dict[str, Any]) -> list[str]:
         sanitize_cell(row.get("entryDateIst") or ""),
         sanitize_cell(row.get("entryTimeIst") or ""),
         sanitize_cell(row.get("assignedGiftNumber") or "—"),
+        sanitize_cell(row.get("giftTitle") or "—"),
         sanitize_cell(row.get("claimStatus") or "unclaimed"),
         sanitize_cell("opened" if row.get("giftOpened") else "closed"),
         sanitize_cell(last_visit),
-        str(row.get("reloginCount", 0)),
     ]
 
 

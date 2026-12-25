@@ -1,6 +1,9 @@
 /**
- * Claude-reference-inspired snow height-map with carved depressions, mound pushing,
- * subtle textured matte snow grain, blue shadow shading, and gentle natural refill.
+ * Phase 4 substantial interactive snow height-map:
+ * - Rich visible snowbank (45–80px desktop, 35–65px mobile)
+ * - Carved depressions, pushed side mounds, natural angle-of-repose relaxation
+ * - Subtle tactile snow grain, cool alpine shadows, warm golden lamp reflection, icy sheen
+ * - Slow organic refill so cleared grooves remain visible before recovering
  */
 
 export class SnowHeightMap {
@@ -9,15 +12,15 @@ export class SnowHeightMap {
   private baseHeights: Float32Array;
   private width = 1280;
   private height = 720;
-  private segments = 140;
-  private maxHeight = 56;
-  private minBaseHeight = 14;
+  private segments = 160;
+  private maxHeight = 80;
+  private minBaseHeight = 45;
   private grainPattern: CanvasPattern | null = null;
 
   constructor(width: number, height: number) {
-    this.heights = new Float32Array(140);
-    this.temp = new Float32Array(140);
-    this.baseHeights = new Float32Array(140);
+    this.heights = new Float32Array(160);
+    this.temp = new Float32Array(160);
+    this.baseHeights = new Float32Array(160);
     this.resize(width, height, true);
   }
 
@@ -28,12 +31,19 @@ export class SnowHeightMap {
     tile.height = 96;
     const t = tile.getContext('2d');
     if (!t) return null;
-    for (let i = 0; i < 650; i++) {
+    for (let i = 0; i < 720; i++) {
       const x = Math.random() * 96;
       const y = Math.random() * 96;
-      const dark = Math.random() > 0.52;
-      t.fillStyle = dark ? 'rgba(92,118,148,0.08)' : 'rgba(255,255,255,0.12)';
-      t.fillRect(x, y, 2, 2);
+      const r = Math.random();
+      if (r < 0.42) {
+        t.fillStyle = 'rgba(84,112,144,0.09)';
+      } else if (r < 0.88) {
+        t.fillStyle = 'rgba(255,255,255,0.13)';
+      } else {
+        // Rare faint crystalline icy sparkle glint
+        t.fillStyle = 'rgba(232,246,255,0.34)';
+      }
+      t.fillRect(x, y, r > 0.88 ? 2 : 1.5, r > 0.88 ? 2 : 1.5);
     }
     this.grainPattern = ctx.createPattern(tile, 'repeat');
     return this.grainPattern;
@@ -42,9 +52,15 @@ export class SnowHeightMap {
   resize(width: number, height: number, initial = false): void {
     const newWidth = Math.max(240, width);
     const newHeight = Math.max(320, height);
-    const newSegments = Math.max(72, Math.min(200, Math.round(newWidth / 8)));
-    const newMax = Math.max(34, Math.min(60, newHeight * 0.08));
-    const newBaseMin = Math.max(12, Math.min(22, newHeight * 0.026));
+    const isMobile = newWidth < 768;
+    const newSegments = Math.max(80, Math.min(220, Math.round(newWidth / 7)));
+    // Substantial snowbank depths: 45–80px desktop, 35–65px mobile
+    const newMax = isMobile
+      ? Math.max(48, Math.min(68, newHeight * 0.088))
+      : Math.max(60, Math.min(86, newHeight * 0.11));
+    const newBaseMin = isMobile
+      ? Math.max(35, Math.min(46, newHeight * 0.056))
+      : Math.max(45, Math.min(58, newHeight * 0.068));
 
     const prevHeights = this.heights;
     const prevSegments = this.segments;
@@ -61,11 +77,11 @@ export class SnowHeightMap {
 
     for (let i = 0; i < newSegments; i++) {
       const t = i / (newSegments - 1);
-      const ridgeA = Math.sin(t * Math.PI * 2.2 + 0.4) * 5.2;
-      const ridgeB = Math.sin(t * Math.PI * 5.7 - 1.2) * 2.1;
-      const edgeLift = Math.pow(Math.abs(t - 0.5) * 2, 2.1) * 11;
+      const ridgeA = Math.sin(t * Math.PI * 2.4 + 0.35) * (isMobile ? 6.5 : 8.5);
+      const ridgeB = Math.sin(t * Math.PI * 6.2 - 1.1) * 2.8;
+      const edgeLift = Math.pow(Math.abs(t - 0.5) * 2, 2.0) * (isMobile ? 10 : 14);
       this.baseHeights[i] = Math.min(
-        this.maxHeight * 0.68,
+        this.maxHeight * 0.86,
         Math.max(this.minBaseHeight, this.minBaseHeight + 5 + ridgeA + ridgeB + edgeLift)
       );
 
@@ -73,7 +89,7 @@ export class SnowHeightMap {
         this.heights[i] = this.baseHeights[i];
       } else {
         const srcIdx = Math.min(prevSegments - 1, Math.round(t * (prevSegments - 1)));
-        this.heights[i] = Math.max(2, Math.min(this.maxHeight, prevHeights[srcIdx] || this.baseHeights[i]));
+        this.heights[i] = Math.max(6, Math.min(this.maxHeight, prevHeights[srcIdx] || this.baseHeights[i]));
       }
     }
   }
@@ -107,23 +123,23 @@ export class SnowHeightMap {
       const idx = center + d;
       if (idx < 0 || idx >= this.segments) continue;
       const weight = Math.exp(-(d * d) / (spread * 0.9 + 0.5));
-      this.heights[idx] = Math.min(this.maxHeight, this.heights[idx] + amount * weight);
+      this.heights[idx] = Math.min(this.maxHeight * 1.15, this.heights[idx] + amount * weight);
     }
   }
 
   /** Carve snow sideways leaving a real groove and pushing displaced snow into side mounds. */
   swipeSnow(x: number, dx: number, strength = 1): number {
-    if (Math.abs(dx) < 0.8) return 0;
+    if (Math.abs(dx) < 0.7) return 0;
     const center = this.xToIndex(x);
     const dir = dx > 0 ? 1 : -1;
-    const radius = 6;
+    const radius = 7;
     let moved = 0;
 
     for (let d = -radius; d <= radius; d++) {
       const idx = center + d;
       if (idx < 0 || idx >= this.segments) continue;
       const falloff = 1 - Math.abs(d) / (radius + 1);
-      const take = Math.min(Math.max(0, this.heights[idx] - 2.2), falloff * 1.9 * strength);
+      const take = Math.min(Math.max(0, this.heights[idx] - 4.5), falloff * 2.1 * strength);
       if (take > 0) {
         this.heights[idx] -= take;
         moved += take;
@@ -131,25 +147,25 @@ export class SnowHeightMap {
     }
 
     if (moved > 0) {
-      const moundCenter = Math.max(0, Math.min(this.segments - 1, center + dir * 8));
-      for (let d = -5; d <= 5; d++) {
+      const moundCenter = Math.max(0, Math.min(this.segments - 1, center + dir * 9));
+      for (let d = -6; d <= 6; d++) {
         const idx = moundCenter + d;
         if (idx < 0 || idx >= this.segments) continue;
-        const w = Math.exp(-(d * d) / 7.5) * 0.34;
-        this.heights[idx] = Math.min(this.maxHeight, this.heights[idx] + moved * w);
+        const w = Math.exp(-(d * d) / 8.5) * 0.36;
+        this.heights[idx] = Math.min(this.maxHeight * 1.15, this.heights[idx] + moved * w);
       }
     }
     return moved;
   }
 
   /** Scoop real snow leaving a visible depression (used while rolling/growing a snowball). */
-  scoop(x: number, amount: number, radius = 4): number {
+  scoop(x: number, amount: number, radius = 5): number {
     const center = this.xToIndex(x);
     let scooped = 0;
     for (let d = -radius; d <= radius; d++) {
       const idx = center + d;
       if (idx < 0 || idx >= this.segments) continue;
-      const avail = Math.max(0, this.heights[idx] - 1.8);
+      const avail = Math.max(0, this.heights[idx] - 4.0);
       const take = Math.min(avail, amount * Math.exp(-(d * d) / (radius * 1.15 + 1)));
       this.heights[idx] -= take;
       scooped += take;
@@ -159,20 +175,19 @@ export class SnowHeightMap {
 
   /** Deposit a natural rounded mound when a snowman collapses. */
   depositMound(x: number, mass: number): void {
-    const spread = 11;
+    const spread = 13;
     const center = this.xToIndex(x);
     for (let d = -spread; d <= spread; d++) {
       const idx = center + d;
       if (idx < 0 || idx >= this.segments) continue;
-      const profile = Math.exp(-(d * d) / 28);
-      this.heights[idx] = Math.min(this.maxHeight * 1.18, this.heights[idx] + mass * profile);
+      const profile = Math.exp(-(d * d) / 34);
+      this.heights[idx] = Math.min(this.maxHeight * 1.24, this.heights[idx] + mass * profile);
     }
   }
 
   step(dt: number, wind: number): void {
     const n = this.segments;
-    // Gentle angle-of-repose relaxation keeps depressions visible yet soft/organic
-    const smoothRate = Math.min(0.22, dt * 1.05);
+    const smoothRate = Math.min(0.22, dt * 0.95);
     for (let i = 0; i < n; i++) {
       const h = this.heights[i];
       const left = this.heights[Math.max(0, i - 1)];
@@ -180,22 +195,22 @@ export class SnowHeightMap {
       const avg = (left + h + right) * (1 / 3);
       let next = h + (avg - h) * smoothRate;
 
-      // Very slow natural refill in deeply carved troughs so player can watch depressions stay then recover
+      // Very slow natural refill so visitor sees carved tracks stay then gently fill back
       if (next < this.baseHeights[i]) {
-        next += Math.min(this.baseHeights[i] - next, dt * 0.24);
+        next += Math.min(this.baseHeights[i] - next, dt * 0.22);
       }
-      this.temp[i] = Math.max(1.6, Math.min(this.maxHeight * 1.18, next));
+      this.temp[i] = Math.max(3.5, Math.min(this.maxHeight * 1.24, next));
     }
 
-    if (Math.abs(wind) > 16) {
-      const driftAmt = Math.min(0.06, Math.abs(wind) * dt * 0.0014);
+    if (Math.abs(wind) > 15) {
+      const driftAmt = Math.min(0.055, Math.abs(wind) * dt * 0.0012);
       const dir = wind > 0 ? 1 : -1;
       for (let i = 0; i < n; i++) {
         const dst = i + dir;
-        if (dst >= 0 && dst < n && this.temp[i] > this.minBaseHeight * 0.72) {
+        if (dst >= 0 && dst < n && this.temp[i] > this.minBaseHeight * 0.65) {
           const transfer = this.temp[i] * driftAmt;
           this.temp[i] -= transfer;
-          this.temp[dst] = Math.min(this.maxHeight * 1.1, this.temp[dst] + transfer);
+          this.temp[dst] = Math.min(this.maxHeight * 1.18, this.temp[dst] + transfer);
         }
       }
     }
@@ -209,6 +224,7 @@ export class SnowHeightMap {
     const stepX = this.width / (n - 1);
 
     ctx.save();
+    // Subtle dark atmospheric drop shadow behind the crest for crisp foreground separation
     ctx.beginPath();
     ctx.moveTo(0, this.height);
     let prevX = 0;
@@ -225,23 +241,53 @@ export class SnowHeightMap {
     ctx.lineTo(this.width, this.height);
     ctx.closePath();
 
-    // Matte organic winter snow gradient matching alpine dusk atmosphere
+    // Rich deep-winter alpine snowbank gradient (bright moonlit top -> slate blue shadow base)
     const grad = ctx.createLinearGradient(0, this.height - this.maxHeight, 0, this.height);
-    grad.addColorStop(0, 'rgba(232, 238, 244, 0.92)');
-    grad.addColorStop(0.28, 'rgba(196, 208, 222, 0.9)');
-    grad.addColorStop(0.75, 'rgba(104, 126, 152, 0.88)');
-    grad.addColorStop(1, 'rgba(34, 48, 70, 0.92)');
+    grad.addColorStop(0, 'rgba(238, 243, 249, 0.96)');
+    grad.addColorStop(0.24, 'rgba(202, 215, 230, 0.94)');
+    grad.addColorStop(0.68, 'rgba(116, 138, 166, 0.92)');
+    grad.addColorStop(1, 'rgba(32, 48, 72, 0.96)');
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Subtle organic tactile snow grain (inspired by Claude reference snow surface)
+    // Warm golden ambient light spill from village lamps onto right-side snowbank
+    const warmSpill = ctx.createRadialGradient(
+      this.width * 0.78,
+      this.height - this.minBaseHeight * 0.8,
+      10,
+      this.width * 0.78,
+      this.height - this.minBaseHeight * 0.8,
+      Math.min(340, this.width * 0.34)
+    );
+    warmSpill.addColorStop(0, 'rgba(236, 200, 128, 0.22)');
+    warmSpill.addColorStop(1, 'rgba(236, 200, 128, 0)');
+    ctx.fillStyle = warmSpill;
+    ctx.fill();
+
+    // Subtle organic grain & icy sparkles
     const pat = this.ensureGrain(ctx);
     if (pat) {
       ctx.fillStyle = pat;
       ctx.fill();
     }
 
-    // Soft cool-to-warm moonlit rim highlight along the drift crest
+    // Back-layer gentle secondary crest highlight for plush depth
+    ctx.beginPath();
+    prevX = 0;
+    prevY = this.height - this.heights[0] + 6;
+    ctx.moveTo(prevX, prevY);
+    for (let i = 1; i < n; i++) {
+      const x = i * stepX;
+      const y = this.height - this.heights[i] + 6 + Math.sin(i * 0.25) * 1.4;
+      ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
+      prevX = x;
+      prevY = y;
+    }
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Primary crisp cool-to-warm moonlit crest line
     ctx.beginPath();
     prevX = 0;
     prevY = this.height - this.heights[0];
@@ -255,12 +301,12 @@ export class SnowHeightMap {
     }
     ctx.lineTo(this.width, prevY);
     const rimGrad = ctx.createLinearGradient(0, 0, this.width, 0);
-    rimGrad.addColorStop(0, 'rgba(220, 232, 244, 0.5)');
-    rimGrad.addColorStop(0.72, 'rgba(244, 247, 250, 0.88)');
-    rimGrad.addColorStop(0.86, 'rgba(232, 211, 170, 0.62)');
-    rimGrad.addColorStop(1, 'rgba(220, 232, 244, 0.45)');
+    rimGrad.addColorStop(0, 'rgba(220, 234, 248, 0.58)');
+    rimGrad.addColorStop(0.62, 'rgba(248, 251, 255, 0.94)');
+    rimGrad.addColorStop(0.84, 'rgba(238, 214, 168, 0.72)');
+    rimGrad.addColorStop(1, 'rgba(220, 234, 248, 0.52)');
     ctx.strokeStyle = rimGrad;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
     ctx.restore();
   }

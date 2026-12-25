@@ -90,6 +90,16 @@ export const ChristmasBackground = memo(function ChristmasBackground({
           }}
         />
 
+        {/* Delicate occasional ambient shooting star across upper sky */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-[9%] h-[1.5px] w-[110px] rounded-full opacity-0 anim-shooting-star"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(232,211,170,0.85) 70%, #FFFFFF 100%)',
+          }}
+        />
+
         {/* Delicate drifting cloud mist across upper sky near the moon */}
         <div
           className="anim-mist absolute inset-x-[-10%] top-[4%] h-[28%]"

@@ -100,19 +100,6 @@ def is_valid_ordinary_age(age: int | None) -> bool:
     return age is None or (1 <= age <= 100)
 
 
-class VisitorLoginRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=80)
-    recoveryCode: str = Field(..., min_length=6, max_length=40)
-
-    @field_validator("name")
-    @classmethod
-    def sanitize_name(cls, v: str) -> str:
-        cleaned = _clean_text(v)
-        if not cleaned:
-            raise ValueError("Please enter your display name.")
-        return cleaned
-
-
 class UpdateDisplayNameRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
 

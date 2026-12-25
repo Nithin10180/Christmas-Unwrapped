@@ -14,7 +14,6 @@ interface WelcomeFormProps {
   invitation?: ActiveInvitation | null;
   onGestureStart?: () => void;
   onEntered: (res: EnterVisitorResponse) => void;
-  onOpenSignIn: () => void;
   onAdminChallenge: () => void;
 }
 
@@ -24,7 +23,6 @@ export function WelcomeForm({
   invitation,
   onGestureStart,
   onEntered,
-  onOpenSignIn,
   onAdminChallenge,
 }: WelcomeFormProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -40,7 +38,6 @@ export function WelcomeForm({
   const [locLoading, setLocLoading] = useState(false);
   const [locNote, setLocNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [duplicateError, setDuplicateError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -108,7 +105,6 @@ export function WelcomeForm({
     // Start looping background audio synchronously inside the user gesture before any await
     onGestureStart?.();
     setError(null);
-    setDuplicateError(false);
 
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -167,7 +163,6 @@ export function WelcomeForm({
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
-        if (err.status === 409) setDuplicateError(true);
       } else {
         setError('Unable to continue right now. Please check your connection and try again.');
       }
@@ -363,15 +358,6 @@ export function WelcomeForm({
                 className="rounded-xl border border-[#9E3548]/65 bg-[#591522]/65 px-3.5 py-2.5 text-xs text-[#F5EFE5]"
               >
                 <p>{error}</p>
-                {duplicateError && (
-                  <button
-                    type="button"
-                    onClick={onOpenSignIn}
-                    className="mt-1.5 font-medium text-[#E8D3AA] underline underline-offset-4 hover:text-white"
-                  >
-                    Sign in again →
-                  </button>
-                )}
               </div>
             )}
 
@@ -395,16 +381,9 @@ export function WelcomeForm({
               </button>
             </div>
 
-            <div className="flex flex-col items-center gap-1.5 pt-0.5 text-center">
-              <button
-                type="button"
-                onClick={onOpenSignIn}
-                className="text-xs font-medium tracking-wide text-[#E8D3AA]/85 underline decoration-[#D4AF75]/45 underline-offset-4 transition hover:text-[#F5EFE5]"
-              >
-                Already visited? Sign in again
-              </button>
-              <p className="select-none text-[11px] font-light leading-relaxed text-[#F4F7FA]/50">
-                Submitted details and gift progress are stored privately and removed after retention.
+            <div className="flex flex-col items-center gap-1 pt-0.5 text-center">
+              <p className="select-none text-[11px] font-light leading-relaxed text-[#F4F7FA]/52">
+                Submitted details are stored privately by the site owner.
               </p>
             </div>
           </div>

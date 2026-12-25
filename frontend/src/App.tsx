@@ -1,13 +1,12 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { Download, Gift, Loader2, LogOut, RotateCw, Share2, Sparkles } from 'lucide-react';
-import { RecoveryCodeNotice, ReturningVisitorModal } from './components/AuthModals/ReturningVisitorModal';
-import { BackgroundMusicControl } from './components/BackgroundMusic/BackgroundMusicControl';
+import { Download, Gift, Loader2, LogIn, RotateCw, Share2, Sparkles } from 'lucide-react';
 import { ChristmasBackground } from './components/ChristmasBackground/ChristmasBackground';
 import { GiftExperience } from './components/GiftExperiences/GiftExperience';
 import { GreetingCard } from './components/GreetingCard/GreetingCard';
 import { InviteEnvelope } from './components/InviteEnvelope/InviteEnvelope';
 import { ProfileMenu } from './components/ProfileMenu/ProfileMenu';
+import { SantaSkyFlyby } from './components/SantaFlyby/SantaSkyFlyby';
 import { SendToFriendModal } from './components/SendToFriend/SendToFriendModal';
 import { SnowCanvas } from './components/SnowEngine/SnowCanvas';
 import type { SnowControllerHandle } from './components/SnowEngine/snowTypes';
@@ -42,7 +41,7 @@ const LazyAdminVerifyModal = lazy(() =>
   import('./components/AdminDashboard/AdminVerifyModal').then((m) => ({ default: m.AdminVerifyModal }))
 );
 
-type AppRouteView = 'welcome' | 'carousel' | 'returning' | 'admin-verify' | 'admin-dashboard';
+type AppRouteView = 'welcome' | 'carousel' | 'active-gift-summary' | 'admin-verify' | 'admin-dashboard';
 
 function parseInviteIdFromUrl(): string | null {
   const match = window.location.pathname.match(/^\/s\/([A-Za-z0-9_\-]{6,32})\/?$/);
@@ -77,6 +76,7 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState<AppRouteView>('welcome');
   const [phase, setPhase] = useState<ExperiencePhase>('WELCOME');
+  const [formKey, setFormKey] = useState(0);
 
   const [visitorName, setVisitorName] = useState('');
   const [authenticated, setAuthenticated] = useState(false);
@@ -90,18 +90,13 @@ export default function App() {
   const [claimError, setClaimError] = useState<string | null>(null);
   const [totpRequired, setTotpRequired] = useState(false);
 
-  // Modals & Sharing
-  const [showSignInModal, setShowSignInModal] = useState(false);
   const [showSendModal, setShowSendModal] = useState(false);
-  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-
-  // Personalised invitation route (/s/:inviteId)
   const [activeInvitation, setActiveInvitation] = useState<ActiveInvitation | null>(null);
   const [showEnvelope, setShowEnvelope] = useState(false);
   const [previewInvitation, setPreviewInvitation] = useState<ActiveInvitation | null>(null);
   const [devPreviewGift, setDevPreviewGift] = useState<GiftId | null>(() => parseDevPreviewGift());
 
-  // Persistent root background music (pauses inside private admin dashboard)
+  // Persistent automatic looping background audio (volume 1.0, unmuted, ZERO visible UI controls!)
   const music = useBackgroundMusic(view === 'admin-dashboard');
 
   const effectiveSenderName = activeInvitation?.senderName?.trim() || SITE_CONFIG.defaultSenderName;
@@ -119,7 +114,7 @@ export default function App() {
     [phase]
   );
 
-  // Hydrate session, admin status, and optional /s/:inviteId invitation link
+  // Hydrate active session on refresh (preserves current session's gift — NO recovery code wall!)
   useEffect(() => {
     let mounted = true;
     async function hydrate() {
@@ -155,7 +150,7 @@ export default function App() {
           setVisitorName(sessionRes.visitor.name);
           if (sessionRes.assignedGift) {
             setAssignedGift(sessionRes.assignedGift);
-            setView('returning');
+            setView('active-gift-summary');
             setPhase('RETURNING_VISITOR');
           } else {
             setView('carousel');
@@ -184,7 +179,6 @@ export default function App() {
     return () => ctx.revert();
   }, [view]);
 
-  // Show discreet Skip Animation button ~2.4s after delivery starts
   useEffect(() => {
     if (skipTimerRef.current) {
       window.clearTimeout(skipTimerRef.current);
@@ -200,39 +194,22 @@ export default function App() {
     };
   }, [isAnimating, phase]);
 
-  const applySessionResult = useCallback((session: SessionResponse, showReturning = true) => {
+  const applySessionResult = useCallback((session: SessionResponse) => {
     if (!session.authenticated || !session.visitor) return;
     setAuthenticated(true);
     setVisitorName(session.visitor.name);
     setAssignedGift(session.assignedGift);
-    setShowSignInModal(false);
-    setShowGreeting(false);
-    if (session.assignedGift && showReturning) {
-      setView('returning');
-      setPhase('RETURNING_VISITOR');
-    } else {
-      setView('carousel');
-      setPhase('CAROUSEL_IDLE');
-    }
   }, []);
 
   const handleVisitorEntered = useCallback((res: EnterVisitorResponse) => {
-    if (res.recoveryCode) {
-      setRecoveryCode(res.recoveryCode);
-    }
     if (res.visitor) {
       setAuthenticated(true);
       setVisitorName(res.visitor.name);
       setAssignedGift(res.assignedGift ?? null);
       snowRef.current?.emitSwirlTransition();
-      if (res.assignedGift) {
-        setView('returning');
-        setPhase('RETURNING_VISITOR');
-      } else {
-        setPhase('REGISTERED');
-        setView('carousel');
-        window.setTimeout(() => setPhase('CAROUSEL_IDLE'), 120);
-      }
+      setPhase('REGISTERED');
+      setView('carousel');
+      window.setTimeout(() => setPhase('CAROUSEL_IDLE'), 120);
     }
   }, []);
 
@@ -250,7 +227,6 @@ export default function App() {
     music.attemptStartFromGesture();
     if (claimLockRef.current || isAnimating || showGreeting) return;
     if (assignedGift) {
-      // Already claimed — replay the EXACT assigned gift safely without claiming again
       setView('carousel');
       setDeliveryRunId((r) => r + 1);
       return;
@@ -297,6 +273,10 @@ export default function App() {
     },
     []
   );
+
+  const handleSantaNearPass = useCallback((sx: number, sy: number) => {
+    snowRef.current?.emitWakeImpulse(sx, sy);
+  }, []);
 
   const handleDeliveryComplete = useCallback(() => {
     setShowGreeting(true);
@@ -363,23 +343,26 @@ export default function App() {
         await navigator.clipboard.writeText(`${shareText} ${cleanShareUrl}`);
       }
     } catch {
-      // User cancelled share
+      // Cancelled
     }
   }, []);
 
-  const handleLogoutVisitor = useCallback(async () => {
+  /** Enter Again: clears current cookie session, resets form cleanly, keeps music playing! */
+  const handleEnterAgain = useCallback(async () => {
     try {
       await logoutVisitor();
     } catch {
-      // Clear local state regardless
+      // Continue resetting local session state
     }
     setAuthenticated(false);
     setVisitorName('');
     setAssignedGift(null);
     setShowGreeting(false);
-    setRecoveryCode(null);
     setDeliveryRunId(0);
+    setClaimError(null);
     claimLockRef.current = false;
+    activeRequestIdRef.current = null;
+    setFormKey((k) => k + 1);
     setView('welcome');
     setPhase('WELCOME');
   }, []);
@@ -398,29 +381,37 @@ export default function App() {
     !showGreeting &&
     !previewInvitation &&
     !devPreviewGift;
-  const showMusicControl = !booting && view !== 'admin-dashboard';
+
+  // Dedicated opening-screen 3D Santa Flyby active strictly on Welcome (NEVER two Santas simultaneously!)
+  const showWelcomeSantaFlyby =
+    !booting &&
+    view === 'welcome' &&
+    !showEnvelope &&
+    !previewInvitation &&
+    !devPreviewGift &&
+    !showSendModal;
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#050A12]">
-      {/* Persistent Photorealistic Winter Environment & Interactive Claude-Style Snowfall */}
+      {/* Persistent Alpine Village Backdrop */}
       <ChristmasBackground
         dimmed={phase === 'GIFT_UNWRAPPING' || showGreeting}
         carouselMode={view === 'carousel' && !showGreeting}
       />
+
+      {/* Cinematic Opening-Screen 3D Santa Flyby (Path A -> B -> C; pointer-events: none) */}
+      <SantaSkyFlyby active={showWelcomeSantaFlyby} onNearPass={handleSantaNearPass} />
+
+      {/* Persistent 4-Layer Interactive Snowfall, Substantial Snowbank & Snowman Physics */}
       <SnowCanvas
         ref={snowRef}
         paused={view === 'admin-dashboard'}
-        hideHint={isOverlayOpen || isAdminView || view === 'returning' || showSendModal || showSignInModal}
+        hideHint={isOverlayOpen || isAdminView || view === 'active-gift-summary' || showSendModal}
         enableLampTint={view === 'welcome'}
         onSnowballImpact={handleSnowballImpact}
       />
 
-      {/* Persistent Floating Background Music Control */}
-      {showMusicControl && (
-        <BackgroundMusicControl music={music} offsetForProfile={showProfileButton} />
-      )}
-
-      {/* Discreet Top-Right Profile Menu */}
+      {/* Discreet Top-Right Profile Menu (ZERO visible music controls anywhere!) */}
       {showProfileButton && (
         <ProfileMenu
           authenticated={authenticated}
@@ -430,9 +421,8 @@ export default function App() {
           onReplayDelivery={handleReplayDelivery}
           onSendToFriend={() => setShowSendModal(true)}
           onDownloadGreeting={() => void handleDownloadGreetingDirect()}
-          onOpenSignIn={() => setShowSignInModal(true)}
-          onLogout={() => void handleLogoutVisitor()}
-          onNameUpdated={(sess) => applySessionResult(sess, false)}
+          onEnterAgain={() => void handleEnterAgain()}
+          onNameUpdated={applySessionResult}
         />
       )}
 
@@ -458,34 +448,36 @@ export default function App() {
         {/* Welcome / Visitor Entry */}
         {!booting && (view === 'welcome' || view === 'admin-verify') && (
           <WelcomeForm
+            key={formKey}
             invitation={activeInvitation}
             onGestureStart={music.attemptStartFromGesture}
             onEntered={handleVisitorEntered}
-            onOpenSignIn={() => setShowSignInModal(true)}
             onAdminChallenge={() => void handleAdminChallenge()}
           />
         )}
 
-        {/* Returning Visitor Screen */}
-        {!booting && view === 'returning' && assignedGift && !showGreeting && (
+        {/* Active-Session Refresh Summary (NO recovery code or login wall — offers Enter Again!) */}
+        {!booting && view === 'active-gift-summary' && assignedGift && !showGreeting && (
           <div
             data-snow-ignore="true"
             className="relative z-20 flex min-h-[100dvh] items-center justify-center px-5 py-10 safe-pt safe-pb"
           >
-            <div className="luxury-panel w-full max-w-[460px] rounded-[24px] p-6 text-center text-[#F4F7FA] sm:p-8">
+            <div className="luxury-panel w-full max-w-[468px] rounded-[24px] p-6 text-center text-[#F4F7FA] sm:p-8">
               <p className="text-[10.5px] font-medium uppercase tracking-[0.24em] text-[#D4AF75]">
                 Your Christmas Surprise
               </p>
               <h1 className="font-display mt-2 text-[clamp(2rem,6vw,2.65rem)] font-medium leading-tight text-[#F5EFE5]">
                 Welcome back, <span className="italic text-[#E8D3AA]">{visitorName}</span>.
               </h1>
-              <p className="mt-2 text-sm font-light text-[#F4F7FA]/80">
-                Santa has already delivered your Christmas surprise.
+              <p className="mt-2 text-sm font-light text-[#F4F7FA]/82">
+                {GIFT_CONFIG_MAP[assignedGift.giftId].subtitle}
               </p>
 
-              <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-full border border-[#D4AF75]/55 bg-[#12372A]/60 px-5 py-2 text-sm font-semibold tracking-[0.14em] text-[#E8D3AA]">
+              <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-full border border-[#D4AF75]/55 bg-[#12372A]/65 px-5 py-2 text-xs font-semibold tracking-[0.12em] text-[#E8D3AA]">
                 <Gift className="h-4 w-4 text-[#D4AF75]" />
-                <span>Your Gift: No. {assignedGift.giftNumber}</span>
+                <span>
+                  No. {assignedGift.giftNumber} · {GIFT_CONFIG_MAP[assignedGift.giftId].title}
+                </span>
               </div>
 
               <div className="mt-6 flex flex-col gap-2.5">
@@ -514,7 +506,7 @@ export default function App() {
                     className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-[#1D754E]/55 bg-[#12372A]/80 text-xs font-medium text-[#F5EFE5]"
                   >
                     <Download className="h-3.5 w-3.5 text-[#E8D3AA]" />
-                    Save Greeting
+                    Download Greeting
                   </button>
                   <button
                     type="button"
@@ -528,11 +520,11 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => void handleLogoutVisitor()}
-                  className="mt-1 inline-flex min-h-[38px] items-center justify-center gap-1.5 text-xs font-light text-[#F4F7FA]/65 hover:text-[#F5EFE5]"
+                  onClick={() => void handleEnterAgain()}
+                  className="mt-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#D4AF75]/28 bg-transparent text-xs font-medium text-[#E8D3AA]/90 hover:border-[#D4AF75]/65 hover:text-[#F5EFE5]"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Logout
+                  <LogIn className="h-3.5 w-3.5" />
+                  Enter Again
                 </button>
               </div>
             </div>
@@ -582,7 +574,6 @@ export default function App() {
               />
             </Suspense>
 
-            {/* Primary CTA or discreet Skip Animation control */}
             <div
               className={`-mt-2 flex flex-col items-center gap-2 text-center transition-opacity duration-500 ${
                 phase === 'GIFT_UNWRAPPING' || showGreeting ? 'pointer-events-none opacity-0' : 'opacity-100'
@@ -635,7 +626,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Revealed Unique Interactive Gift Experience (Gifts 01–10) */}
+        {/* Revealed Unique Interactive Gift Experience (Gifts 01–10 + Universal Envelopes + Large Butterflies!) */}
         {!booting && showGreeting && assignedGift && (
           <GiftExperience
             giftId={assignedGift.giftId}
@@ -644,7 +635,7 @@ export default function App() {
             personalMessage={effectivePersonalMsg}
             onReplayDelivery={handleReplayDelivery}
             onSendToFriend={() => setShowSendModal(true)}
-            onLogout={() => void handleLogoutVisitor()}
+            onEnterAgain={() => void handleEnterAgain()}
           />
         )}
 
@@ -674,14 +665,6 @@ export default function App() {
           />
         )}
 
-        {/* Returning Visitor Sign-In Modal */}
-        {showSignInModal && (
-          <ReturningVisitorModal
-            onSuccess={(sess) => applySessionResult(sess, true)}
-            onClose={() => setShowSignInModal(false)}
-          />
-        )}
-
         {/* Send to a Friend Personalisation Panel */}
         {showSendModal && (
           <SendToFriendModal
@@ -691,14 +674,6 @@ export default function App() {
               setShowSendModal(false);
               setPreviewInvitation(preview);
             }}
-          />
-        )}
-
-        {/* Private Recovery Code Banner (shown once right after registration) */}
-        {recoveryCode && !isAdminView && !showGreeting && (
-          <RecoveryCodeNotice
-            recoveryCode={recoveryCode}
-            onDismiss={() => setRecoveryCode(null)}
           />
         )}
 

@@ -749,8 +749,8 @@ export function GiftCarousel3D({
     const moteTex = createGoldenMoteTexture();
     texturesToDispose.push(moteTex);
 
-    // Original procedural 3D Santa Claus, sleigh, gift sack & 4 articulated reindeer
-    const santa = buildSantaSleighRig(moteTex);
+    // Original upgraded 3D Santa Claus, mahogany sleigh, mini gifts & 4–6 articulated reindeer
+    const santa = buildSantaSleighRig(moteTex, { reindeerCount: isMobile ? 4 : 6 });
     santa.root.visible = false;
     santa.root.scale.setScalar(0.68);
     scene.add(santa.root);

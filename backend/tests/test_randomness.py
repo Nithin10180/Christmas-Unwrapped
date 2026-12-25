@@ -55,9 +55,8 @@ def test_10000_claims_rolling_window_and_long_term_balance() -> None:
 @pytest.mark.asyncio
 async def test_concurrent_claims_for_same_visitor_return_only_one_gift(tmp_path: Path) -> None:
     store = LocalJsonBlobStore(tmp_path / "blob")
-    vid, _, _ = await register_new_visitor(
+    vid, _ = await register_new_visitor(
         store,
-        existing_visitor_id=None,
         name="Maya",
         age=25,
         email=None,
@@ -96,9 +95,8 @@ async def test_distinct_visitors_can_receive_same_gift_eventually_not_back_to_ba
     store = LocalJsonBlobStore(tmp_path / "blob")
     awards: list[str] = []
     for i in range(25):
-        vid, _, _ = await register_new_visitor(
+        vid, _ = await register_new_visitor(
             store,
-            existing_visitor_id=None,
             name=f"Guest {i:02d}",
             age=22,
             email=None,

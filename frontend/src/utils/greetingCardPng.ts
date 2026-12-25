@@ -183,12 +183,24 @@ function drawGiftEmblem(ctx: CanvasRenderingContext2D, giftId: GiftId, cx: numbe
     }
     case 'gift_10':
     default: {
-      // Champagne wax seal + twin golden butterflies!
-      ctx.fillStyle = '#781C2D';
-      ctx.beginPath(); ctx.arc(0, 6, 22, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#F2DFB4'; ctx.lineWidth = 2; ctx.stroke();
+      // Mahogany & royal-gold Christmas treasure chest + rising crystal star + golden butterflies!
+      ctx.fillStyle = '#4B1D17';
+      drawRoundedRect(ctx, -40, -10, 80, 44, 6); ctx.fill();
+      ctx.strokeStyle = '#D4AF75'; ctx.lineWidth = 3; ctx.stroke();
       ctx.fillStyle = '#D4AF75';
-      [[-42, -18, -0.25], [44, -22, 0.25]].forEach(([bx, by, rot]) => {
+      ctx.fillRect(-20, -10, 8, 44); ctx.fillRect(12, -10, 8, 44);
+      ctx.beginPath(); ctx.arc(0, 10, 7, 0, Math.PI * 2); ctx.fill();
+      // Rising star
+      ctx.fillStyle = '#F5DA92';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (Math.PI / 4) * i - Math.PI / 2;
+        const r = i % 2 === 0 ? 18 : 6;
+        if (i === 0) ctx.moveTo(Math.cos(ang) * r, -30 + Math.sin(ang) * r);
+        else ctx.lineTo(Math.cos(ang) * r, -30 + Math.sin(ang) * r);
+      }
+      ctx.closePath(); ctx.fill();
+      [[-46, -24, -0.25], [48, -28, 0.25]].forEach(([bx, by, rot]) => {
         ctx.save(); ctx.translate(bx, by); ctx.rotate(rot);
         ctx.beginPath(); ctx.ellipse(-10, 0, 12, 8, -0.35, 0, Math.PI * 2); ctx.ellipse(10, 0, 12, 8, 0.35, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
