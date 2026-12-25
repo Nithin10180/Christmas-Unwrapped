@@ -112,6 +112,9 @@ class VercelBlobStore(BlobStore):
         headers = {
             "Authorization": f"Bearer {self._token}",
             "Cache-Control": "no-cache",
+            # Prevent edge gzip/brotli compression from converting the strong ETag into W/"..."
+            # (RFC 9110 strong comparison rejects weak ETags with 412 on x-if-match PUTs).
+            "Accept-Encoding": "identity",
         }
         res = await self._request("GET", url, op="get", headers=headers)
         if res.status_code == 404:
@@ -119,6 +122,17 @@ class VercelBlobStore(BlobStore):
         if res.status_code >= 400:
             raise StorageError(f"Vercel Blob GET failed ({res.status_code})")
         etag = res.headers.get("etag") or res.headers.get("ETag") or ""
+        if not etag or etag.startswith("W/"):
+            logger.info(
+                "blob_get non_strong_etag empty=%s weak=%s enc=%s bytes=%d",
+                not bool(etag),
+                etag.startswith("W/"),
+                res.headers.get("content-encoding", "none"),
+                len(res.content),
+            )
+            head_etag = await self._head_etag(clean)
+            if head_etag and not head_etag.startswith("W/"):
+                etag = head_etag
         return BlobObject(
             pathname=clean,
             data=res.content,
@@ -131,6 +145,7 @@ class VercelBlobStore(BlobStore):
         headers = {
             "Authorization": f"Bearer {self._token}",
             "Cache-Control": "no-cache",
+            "Accept-Encoding": "identity",
         }
         res = await self._request("HEAD", url, op="head", headers=headers)
         if res.status_code >= 400:
@@ -173,6 +188,15 @@ class VercelBlobStore(BlobStore):
         )
 
         if res.status_code in {409, 412}:
+            logger.info(
+                "blob_put_conflict status=%d prefix=%s if_match=%s if_absent=%s weak=%s empty=%s",
+                res.status_code,
+                clean.split("/", 1)[0],
+                expected_etag is not None,
+                if_absent,
+                bool(expected_etag and expected_etag.startswith("W/")),
+                expected_etag == "",
+            )
             raise PreconditionFailedError(f"Conditional write conflict for {clean}")
         if res.status_code in {400, 403}:
             lower_text = res.text.lower()

@@ -203,7 +203,7 @@ async def _upsert_index_entry(store: BlobStore, record: dict[str, Any]) -> None:
         return {"updatedAt": to_iso(utc_now()), "visitors": items}, None
 
     try:
-        await store.update_json_atomic(INDEX_PATH, _update, max_retries=8)
+        await store.update_json_atomic(INDEX_PATH, _update, max_retries=4)
     except PreconditionFailedError:
         logger.warning("Index update conflict; admin refresh can rebuild index.")
 
@@ -215,7 +215,7 @@ async def _remove_index_entry(store: BlobStore, visitor_id: str) -> None:
         return {"updatedAt": to_iso(utc_now()), "visitors": items}, None
 
     try:
-        await store.update_json_atomic(INDEX_PATH, _update, max_retries=8)
+        await store.update_json_atomic(INDEX_PATH, _update, max_retries=4)
     except PreconditionFailedError:
         logger.warning("Index removal conflict; admin refresh can rebuild index.")
 
@@ -231,7 +231,7 @@ async def _bump_sharing_counter(store: BlobStore, field: str, delta: int = 1) ->
         return data, None
 
     try:
-        await store.update_json_atomic(path, _update, max_retries=8)
+        await store.update_json_atomic(path, _update, max_retries=4)
     except PreconditionFailedError:
         logger.warning("Sharing stats update conflict for %s", field)
 
